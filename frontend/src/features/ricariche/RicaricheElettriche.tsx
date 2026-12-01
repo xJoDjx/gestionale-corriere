@@ -616,7 +616,17 @@ export default function RicaricheElettriche() {
     return u.includes('FLOTTA') ? CAT.FLOTTA : u.includes('AUTO') ? CAT.AUTO_AZIENDALE : u ? CAT.DISTRIBUZIONE : ['Senza categoria', '#A1A1AA'];
   };
   const nCat = (k: string) => riepilogo.filter((r) => (r.categoria ?? '').toUpperCase() === k).length;
-  const meseOpts = Array.from(new Set([...mesiDesc.map((m) => m.mese), mese])).sort().reverse();
+  // Mesi nel menu: quelli già caricati + gli ultimi 6 mesi fino a quello in corso,
+  // così si può scegliere anche un mese nuovo da importare (es. novembre a inizio dicembre).
+  const meseOpts = (() => {
+    const oggi = new Date();
+    const recenti = Array.from({ length: 6 }, (_, i) => {
+      const d = new Date(oggi.getFullYear(), oggi.getMonth() - i, 1);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    });
+    return Array.from(new Set([...mesiDesc.map((m) => m.mese), ...recenti, mese])).sort().reverse();
+  })();
+  const meseCaricato = (m: string) => mesiDesc.some((x) => x.mese === m);
   const kwh = (n: number) => fmtNum2(n, 2);
   const sortObj = (o: { col: string; dir: SortDir }) => ({ key: o.col, dir: o.dir });
 
@@ -629,7 +639,7 @@ export default function RicaricheElettriche() {
         actions={<>
           <Select label="Mese" value={appView === 'dashboard' ? 'STORICO' : mese}
             onChange={(v) => { if (v === 'STORICO') setAppView('dashboard'); else apriMese(v); }}
-            options={[...meseOpts.map((m) => ({ value: m, label: formatMese(m) })), { value: 'STORICO', label: 'Tutti i mesi (storico)' }]} />
+            options={[...meseOpts.map((m) => ({ value: m, label: meseCaricato(m) ? formatMese(m) : `${formatMese(m)} · da importare` })), { value: 'STORICO', label: 'Tutti i mesi (storico)' }]} />
           {appView === 'detail' && <>
             <Button icon="download" onClick={exportReport} disabled={!hasDati}>Esporta</Button>
             {hasDati && <Button icon="trash" variant="danger" onClick={eliminaMese}>Elimina mese</Button>}
