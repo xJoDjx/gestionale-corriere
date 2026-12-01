@@ -432,7 +432,17 @@ export default function CarteEni() {
       case 'tg': return c.targaAbituale ?? ''; case 'tx': return c._count?.transazioni ?? 0; case 'a': return c.attiva ? 0 : 1;
     }
   }, { key: 'n', dir: 'asc' });
-  const meseOpts = Array.from(new Set([...mesiDesc.map((m) => m.mese), mese])).sort().reverse();
+  // Mesi nel menu: quelli già caricati + gli ultimi 6 mesi fino a quello in corso,
+  // così si può scegliere anche un mese nuovo da importare (es. novembre a inizio dicembre).
+  const meseOpts = (() => {
+    const oggi = new Date();
+    const recenti = Array.from({ length: 6 }, (_, i) => {
+      const d = new Date(oggi.getFullYear(), oggi.getMonth() - i, 1);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    });
+    return Array.from(new Set([...mesiDesc.map((m) => m.mese), ...recenti, mese])).sort().reverse();
+  })();
+  const meseCaricato = (m: string) => mesiDesc.some((x) => x.mese === m);
   const nCarteAttive = carte.filter((c) => c.attiva).length;
   const prezzo = (n: number | null | undefined) => n != null ? `€ ${n.toFixed(4).replace('.', ',')}` : '—';
 
@@ -445,7 +455,7 @@ export default function CarteEni() {
         actions={<>
           <Select label="Mese" value={appView === 'dashboard' ? 'STORICO' : mese}
             onChange={(v) => { if (v === 'STORICO') setAppView('dashboard'); else apriMese(v); }}
-            options={[...meseOpts.map((m) => ({ value: m, label: formatMese(m) })), { value: 'STORICO', label: 'Tutti i mesi (storico)' }]} />
+            options={[...meseOpts.map((m) => ({ value: m, label: meseCaricato(m) ? formatMese(m) : `${formatMese(m)} · da importare` })), { value: 'STORICO', label: 'Tutti i mesi (storico)' }]} />
           {appView !== 'dashboard' && <>
             <Button icon="euro" onClick={() => setShowListino((v) => !v)}>Listino prezzi</Button>
             {hasDati && <Button icon="trash" variant="danger" onClick={eliminaMese}>Elimina mese</Button>}
