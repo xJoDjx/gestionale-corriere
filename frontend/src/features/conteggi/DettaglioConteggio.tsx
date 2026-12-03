@@ -31,6 +31,9 @@ interface RigaNoleggioMezzo {
   id: string; mezzoId: string | null; targa: string;
   valoreRataNoIva: number | null; percIva: number; alimentazione: string; note: string; isManuale: boolean;
 }
+/** "Ricarica elettrica GM098FB" → "GM098FB" (targa delle ricariche inserite a mano, senza mezzo collegato). */
+const targaDaDescrizioneRicarica = (d?: string | null) => String(d ?? '').replace(/^\s*Ricarica elettrica\s*/i, '').trim();
+
 interface RigaRicarica {
   id: string; mezzoId: string | null; targa: string;
   costoRicarica: number | null; percIva: number; note: string; isManuale: boolean;
@@ -1652,9 +1655,29 @@ export default function DettaglioConteggio() {
             })
           );
 
-          setRigheR(
-            mezziAttiviMese
-              .filter((m: any) => m.alimentazione === 'ELETTRICO')
+          const elettriciMese = mezziAttiviMese.filter((m: any) => m.alimentazione === 'ELETTRICO');
+          const idElettrici = new Set(elettriciMese.map((m: any) => m.id ?? m.mezzoId));
+          // Ricariche salvate che non corrispondono a un mezzo elettrico assegnato nel mese
+          // (es. riga aggiunta a mano con "Aggiungi riga"): vanno mostrate così come salvate,
+          // altrimenti sparivano alla riapertura e al salvataggio successivo venivano cancellate.
+          const ricaricheExtra: RigaRicarica[] = righe
+            .filter((r: any) => r.tipo === 'RICARICA' && !(r.riferimentoId && idElettrici.has(r.riferimentoId)))
+            .map((r: any) => {
+              const m = (pad.mezziAssegnati ?? []).find((x: any) => (x.id ?? x.mezzoId) === r.riferimentoId);
+              return {
+                id: r.id,
+                mezzoId: r.riferimentoId ?? null,
+                targa: m?.targa ?? targaDaDescrizioneRicarica(r.descrizione),
+                costoRicarica: Number(r.importo), // ricariche sempre IVA 0%: l'importo salvato è l'addebito finale
+                percIva: 0,
+                note: r.note ?? '',
+                isManuale: true,
+                _dbId: r.id,
+              } as RigaRicarica;
+            });
+
+          setRigheR([
+            ...elettriciMese
               .map((m: any) => {
                 const mezzoId = m.id ?? m.mezzoId;
                 const esistenteManuale = righe.find(
@@ -1681,8 +1704,9 @@ export default function DettaglioConteggio() {
                   note: '',
                   isManuale: false,
                 };
-              })
-          );
+              }),
+            ...ricaricheExtra,
+          ]);
 
           // ── Palmari BOZZA: righe DB se esistono, altrimenti auto-row da padroncino ──
           {
@@ -1770,7 +1794,7 @@ export default function DettaglioConteggio() {
                 return {
                   id: r.id,
                   mezzoId: r.riferimentoId,
-                  targa: m?.targa ?? '',
+                  targa: m?.targa ?? targaDaDescrizioneRicarica(r.descrizione),
                   costoRicarica: Number(r.importo),
                   percIva: 0,
                   note: r.note ?? '',
