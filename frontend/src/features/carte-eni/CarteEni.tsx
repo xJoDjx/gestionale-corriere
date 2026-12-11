@@ -1,13 +1,14 @@
 // src/features/carte-eni/CarteEni.tsx
 import { useState, useEffect, useCallback, useMemo, useRef, Fragment } from 'react';
-import { carteEniApi, padronciniApi } from '../../lib/api';
+import { carteEniApi, padronciniApi, documentiApi } from '../../lib/api';
+import CartaDocumenti from './CartaDocumenti';
 import type { CartaEni, TransazioneCartaEni, MeseCarteEniEntry, PrezzoGiornoEni, Padroncino, CategoriaProdottoEni, StazioneEni } from '../../lib/api';
 import Modal from '../../components/ui/Modal';
 import './CarteEni.css';
 import '../padroncini/Padroncini2.css';
 import '../ricariche/Ricariche2.css';
 import './CarteEni2.css';
-import { Page, PageHeader, Card, CardHead, Kpis, Button, IconButton, SegTabs, SearchBox, Select, Th, Empty, Alert, BarStrip, C, useSort, fmtEur as fmtEur2, fmtNum as fmtNum2 } from '../../components/ds';
+import { Page, PageHeader, Card, CardHead, Kpis, Button, IconButton, Icon, SegTabs, SearchBox, Select, Th, Empty, Alert, BarStrip, C, useSort, fmtEur as fmtEur2, fmtNum as fmtNum2 } from '../../components/ds';
 
 type AppView = 'dashboard' | 'anagrafica' | 'stazioni' | 'detail';
 
@@ -97,7 +98,14 @@ export default function CarteEni() {
 
   const caricaCarte = useCallback(async () => {
     try { setCarte(await carteEniApi.listCarte()); } catch { /* ignora */ }
+    try { setDocCarte(await documentiApi.conteggio('carta_eni')); } catch { /* ignora */ }
   }, []);
+  // Documenti per carta (es. modulo di consegna firmato): conteggio e finestra aperta
+  const [docCarte, setDocCarte] = useState<Record<string, number>>({});
+  const [docsCarta, setDocsCarta] = useState<CartaEni | null>(null);
+  const onDocsChange = useCallback((n: number) => {
+    setDocCarte((prev) => (docsCarta ? { ...prev, [docsCarta.id]: n } : prev));
+  }, [docsCarta]);
 
   const caricaPadroncini = useCallback(async () => {
     try { const r = await padronciniApi.list({ limit: '500' }); setPadroncini(r.data); } catch { /* ignora */ }
@@ -425,11 +433,12 @@ export default function CarteEni() {
       case 'pz': return t.prezzoUnitario ?? null; case 'i': case 'ni': return t.importo;
     }
   }, { key: 'd', dir: 'asc' });
-  type CK = 'n' | 'u' | 'p' | 'tg' | 'tx' | 'a';
+  type CK = 'n' | 'u' | 'p' | 'tg' | 'tx' | 'a' | 'doc';
   const carteSort = useSort<CartaEni, CK>(carteFiltrate, (c, k) => {
     switch (k) {
       case 'n': return c.numeroCarta; case 'u': return c.utilizzatore ?? ''; case 'p': return c.padroncino?.ragioneSociale ?? '';
       case 'tg': return c.targaAbituale ?? ''; case 'tx': return c._count?.transazioni ?? 0; case 'a': return c.attiva ? 0 : 1;
+      case 'doc': return docCarte[c.id] ?? 0;
     }
   }, { key: 'n', dir: 'asc' });
   // Mesi nel menu: quelli già caricati + gli ultimi 6 mesi fino a quello in corso,
@@ -753,7 +762,7 @@ export default function CarteEni() {
               </div>
             ) : vista === 'carte' ? (
               <div className="ds-tablewrap">
-                <table className="ds-table ce2-table" style={{ minWidth: 980 }}>
+                <table className="ds-table ce2-table" style={{ minWidth: 1100 }}>
                   <thead><tr>
                     <Th k="n" sort={carteSort.sort} onSort={carteSort.toggle}>N° carta</Th>
                     <Th k="u" sort={carteSort.sort} onSort={carteSort.toggle}>Utilizzatore</Th>
@@ -761,6 +770,7 @@ export default function CarteEni() {
                     <Th k="tg" sort={carteSort.sort} onSort={carteSort.toggle}>Targa abituale</Th>
                     <Th k="tx" sort={carteSort.sort} onSort={carteSort.toggle} right>Transazioni</Th>
                     <Th k="a" sort={carteSort.sort} onSort={carteSort.toggle}>Stato</Th>
+                    <Th k="doc" sort={carteSort.sort} onSort={carteSort.toggle}>Documenti</Th>
                     <Th />
                   </tr></thead>
                   <tbody>
@@ -781,6 +791,13 @@ export default function CarteEni() {
                         <td>
                           <button type="button" className={`ce2-toggle${c.attiva ? ' is-on' : ''}`} onClick={() => toggleAttiva(c)} title="Clic per cambiare">
                             <i />{c.attiva ? 'Attiva' : 'Disattivata'}
+                          </button>
+                        </td>
+                        <td>
+                          <button type="button" className={`ce2-docbtn${docCarte[c.id] ? ' has-docs' : ''}`} onClick={() => setDocsCarta(c)}
+                            title={docCarte[c.id] ? 'Apri i documenti della carta' : 'Carica il modulo firmato'}>
+                            <Icon name={docCarte[c.id] ? 'doc' : 'upload'} size={13} />
+                            {docCarte[c.id] ? `${docCarte[c.id]} ${docCarte[c.id] === 1 ? 'documento' : 'documenti'}` : 'Carica'}
                           </button>
                         </td>
                         <td className="r"><IconButton icon="trash" label="Elimina carta" danger onClick={() => eliminaCarta(c)} /></td>
@@ -825,6 +842,7 @@ export default function CarteEni() {
         )}
       </>)}
 
+      {docsCarta && <CartaDocumenti carta={docsCarta} onClose={() => setDocsCarta(null)} onChange={onDocsChange} />}
       <NuovaCartaModal
         open={showNuovaCarta}
         onClose={() => setShowNuovaCarta(false)}

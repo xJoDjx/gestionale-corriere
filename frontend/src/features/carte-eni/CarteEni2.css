@@ -23,3 +23,30 @@
 .ce2-toggle.is-on i { background: #15A06A; }
 .ce2-toggle.is-off { color: #C2410C; border-color: #FBDDC4; background: #FFF7ED; }
 .ce2-toggle.is-off i { background: #EA6A2A; }
+
+/* Documenti per carta */
+.ce2-docbtn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 7px; border: 1px dashed #D4D4D8; background: #FFFFFF; color: #52525B; font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+.ce2-docbtn:hover { border-color: #3D63F0; color: #3D63F0; }
+.ce2-docbtn.has-docs { border-style: solid; border-color: #BBF7D0; background: #F0FDF4; color: #15803D; font-weight: 500; }
+.ced-wrap { display: flex; flex-direction: column; gap: 12px; }
+.ced-drop { display: flex; align-items: center; gap: 10px; padding: 16px; border: 1.5px dashed #C7D2FE; border-radius: 10px; background: #F8FAFF; color: #3F3F46; font-size: 13px; cursor: pointer; }
+.ced-drop:hover, .ced-drop.is-drag { border-color: #3D63F0; background: #EEF2FF; }
+.ced-drop.has-file { border-style: solid; }
+.ced-drop svg { color: #3D63F0; flex: none; }
+.ced-muted { color: #A1A1AA; }
+.ced-form { display: grid; grid-template-columns: 180px 1fr; gap: 10px; }
+.ced-full { grid-column: 1 / -1; }
+.ced-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.ced-errore { color: #B91C1C; font-size: 13px; }
+.ced-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border: 1px solid #E4E4E7; border-radius: 10px; overflow: hidden; }
+.ced-list li { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 4px; border-top: 1px solid #F1F1F3; }
+.ced-list li:first-child { border-top: 0; }
+.ced-item { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; border: 0; background: none; padding: 6px 8px; border-radius: 8px; font: inherit; text-align: left; cursor: pointer; }
+.ced-item:hover { background: #F4F4F5; }
+.ced-ic { flex: 0 0 28px; height: 28px; border-radius: 7px; background: #EEF2FF; color: #3D63F0; display: inline-flex; align-items: center; justify-content: center; }
+.ced-main { min-width: 0; display: flex; flex-direction: column; }
+.ced-nome { font-weight: 600; font-size: 13px; color: #18181B; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ced-meta { font-size: 12px; color: #71717A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ced-tipo { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 999px; background: #F0FDF4; color: #15803D; font-size: 11px; font-weight: 500; }
+.ced-acts { display: inline-flex; gap: 2px; flex: none; }
+@media (max-width: 640px) { .ced-form { grid-template-columns: 1fr; } }
