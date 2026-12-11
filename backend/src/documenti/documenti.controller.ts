@@ -41,6 +41,12 @@ export class DocumentiController {
     return this.svc.findByEntity(entityType, entityId);
   }
 
+  /** Numero di documenti per entità di un tipo (es. carta_eni) → { [entityId]: n } */
+  @Get('conteggio')
+  async conteggio(@Query('entityType') entityType: string) {
+    return this.svc.contaPerEntita(entityType);
+  }
+
   @Get(':id/download')
   async download(@Param('id') id: string, @Res() res: Response) {
     const doc = await this.svc.findOne(id);

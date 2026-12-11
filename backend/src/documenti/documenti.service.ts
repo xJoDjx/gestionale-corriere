@@ -34,6 +34,16 @@ export class DocumentiService {
     });
   }
 
+  async contaPerEntita(entityType: string): Promise<Record<string, number>> {
+    if (!entityType) return {};
+    const g = await this.prisma.documento.groupBy({
+      by: ['entityId'],
+      where: { entityType, deletedAt: null },
+      _count: { _all: true },
+    });
+    return Object.fromEntries(g.map((x) => [x.entityId, x._count._all]));
+  }
+
   async findOne(id: string) {
     const doc = await this.prisma.documento.findFirst({
       where: { id, deletedAt: null },

@@ -951,6 +951,9 @@ export const documentiApi = {
     api.patch<Documento>(`/documenti/${id}`, data),
 
   remove: (id: string) => api.delete<{ ok: boolean }>(`/documenti/${id}`),
+
+  /** Numero di documenti per entità: { [entityId]: n } */
+  conteggio: (entityType: string) => api.get<Record<string, number>>(`/documenti/conteggio?entityType=${entityType}`),
 };
 
 // ─── MANUTENZIONI ───────────────────────────────
