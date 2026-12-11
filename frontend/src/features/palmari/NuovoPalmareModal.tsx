@@ -14,11 +14,12 @@ export interface NuovoPalmare {
   modello: string;
   tariffa: string;
   sim: string;
+  autista: string;
   note: string;
 }
 
 const EMPTY: NuovoPalmare = {
-  codice: '', seriale: '', modello: '', tariffa: '1.99', sim: '', note: '',
+  codice: '', seriale: '', modello: '', tariffa: '1.99', sim: '', autista: '', note: '',
 };
 
 export default function NuovoPalmareModal({ open, onClose, onSave }: Props) {
@@ -87,6 +88,11 @@ export default function NuovoPalmareModal({ open, onClose, onSave }: Props) {
         <div className="form-field">
           <label className="form-label">SIM / Numero</label>
           <input className="form-input" value={form.sim} onChange={(e) => set('sim', e.target.value)} placeholder="3XX XXXXXXX" />
+        </div>
+
+        <div className="form-field">
+          <label className="form-label">Autista (codice o nome)</label>
+          <input className="form-input" value={form.autista} onChange={(e) => set('autista', e.target.value)} placeholder="es. 5034 o Mario Rossi" />
         </div>
 
         <span className="form-section-title">NOTE</span>

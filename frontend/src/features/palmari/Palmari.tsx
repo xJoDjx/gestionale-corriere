@@ -66,12 +66,14 @@ const STATO_BADGE: Record<string, string> = {
   DISPONIBILE: 'pm-badge-available',
   GUASTO:      'pm-badge-guasto',
   DISMESSO:    'pm-badge-dismesso',
+  INTERNO:     'pm-badge-available',
 };
 const STATO_LABEL: Record<string, string> = {
   ASSEGNATO:   'Assegnato',
   DISPONIBILE: 'Disponibile',
   GUASTO:      'Guasto',
   DISMESSO:    'Dismesso',
+  INTERNO:     'Uso interno',
 };
 
 type SortDir = 'asc' | 'desc';
@@ -163,6 +165,7 @@ export default function Palmari() {
         (p.modello ?? '').toLowerCase().includes(s) ||
         (p.imei ?? '').includes(s) ||
         (attiva?.ragioneSociale ?? '').toLowerCase().includes(s) ||
+        (p.codiceAssociato ?? '').toLowerCase().includes(s) ||
         (p.note ?? '').toLowerCase().includes(s) ||
         (noteMap[p.id] ?? '').includes(s);
       const matchStato = filtroStato === 'TUTTI' || p.stato === filtroStato;
@@ -235,6 +238,7 @@ export default function Palmari() {
         modello: form.modello || undefined,
         imei: form.seriale || undefined,
         simNumero: form.sim || undefined,
+        codiceAssociato: form.autista || undefined,
         tariffaMensile: form.tariffa ? parseFloat(form.tariffa) : undefined,
         note: form.note || undefined,
       });
@@ -258,6 +262,7 @@ export default function Palmari() {
     DISPONIBILE: palmari.filter((p) => p.stato === 'DISPONIBILE').length,
     GUASTO: palmari.filter((p) => p.stato === 'GUASTO').length,
     DISMESSO: palmari.filter((p) => p.stato === 'DISMESSO').length,
+    INTERNO: palmari.filter((p) => p.stato === 'INTERNO').length,
   }), [palmari]);
   // Assegnazioni da verificare: inizio nel futuro, periodi sovrapposti
   const verifiche = useMemo(() => {
@@ -290,8 +295,8 @@ export default function Palmari() {
     } catch (e: any) { alert('Errore: ' + e.message); }
     finally { setNotaSaving(false); }
   };
-  const TONE: Record<string, Tone> = { ASSEGNATO: 'ok', DISPONIBILE: 'info', GUASTO: 'ko', DISMESSO: 'na' };
-  const TILE: Record<string, string> = { ASSEGNATO: C.green, DISPONIBILE: C.blue, GUASTO: C.red, DISMESSO: '#A1A1AA' };
+  const TONE: Record<string, Tone> = { ASSEGNATO: 'ok', DISPONIBILE: 'info', GUASTO: 'ko', DISMESSO: 'na', INTERNO: 'info' };
+  const TILE: Record<string, string> = { ASSEGNATO: C.green, DISPONIBILE: C.blue, GUASTO: C.red, DISMESSO: '#A1A1AA', INTERNO: C.purple };
   const guasti = palmari.filter((p) => p.stato === 'GUASTO');
   const nPad = new Set(palmari.map((p) => p.assegnazioni?.find((a) => !a.dataFine)?.padroncinoId).filter(Boolean)).size;
   const tot = palmari.length || 1;
@@ -345,6 +350,7 @@ export default function Palmari() {
                 { value: 'DISPONIBILE', label: 'Disponibili', count: conteggi.DISPONIBILE },
                 { value: 'GUASTO', label: 'Guasti', count: conteggi.GUASTO },
                 { value: 'DISMESSO', label: 'Dismessi', count: conteggi.DISMESSO },
+                ...(conteggi.INTERNO ? [{ value: 'INTERNO', label: 'Uso interno', count: conteggi.INTERNO }] : []),
               ]}
             />
             <SearchBox value={search} onChange={setSearch} placeholder="Cerca seriale, modello, padroncino…" width={280} />
@@ -376,7 +382,10 @@ export default function Palmari() {
                           </span>
                         </div>
                       </td>
-                      <td className="pm2-ell" style={{ color: attiva ? undefined : '#6B6B73' }}>{attiva?.ragioneSociale ?? '—'}</td>
+                      <td className="pm2-ell" style={{ color: attiva ? undefined : '#6B6B73' }}>
+                        {attiva?.ragioneSociale ?? (p.stato === 'INTERNO' ? 'Uso interno (deposito)' : '—')}
+                        {p.codiceAssociato && <span className="pm2-sub" style={{ display: 'block' }} title="Autista">Autista: {p.codiceAssociato}</span>}
+                      </td>
                       <td><Dot tone={TONE[p.stato] ?? 'na'}>{STATO_LABEL[p.stato] ?? p.stato}</Dot></td>
                       <td style={{ color: futura ? '#B91C1C' : undefined }}>{attiva ? fmt(attiva.dataInizio) : '—'}</td>
                       <td className="r" style={{ color: p.tariffaMensile != null && Number(p.tariffaMensile) === 0 ? '#B91C1C' : undefined }}>{p.tariffaMensile != null ? fmtEur2(p.tariffaMensile) : '—'}</td>
@@ -397,7 +406,8 @@ export default function Palmari() {
             const campi: [string, string | null | undefined][] = [
               ['Modello', [sel.marca, sel.modello].filter(Boolean).join(' ')], ['IMEI / seriale', sel.imei],
               ['SIM / numero', sel.simNumero], ['Tariffa al giorno', sel.tariffaMensile != null ? fmtEur2(sel.tariffaMensile) : null],
-              ['Padroncino', attiva?.ragioneSociale], ['Dal', attiva ? fmt(attiva.dataInizio) : null],
+              ['Padroncino', attiva?.ragioneSociale ?? (sel.stato === 'INTERNO' ? 'Uso interno (deposito)' : null)], ['Dal', attiva ? fmt(attiva.dataInizio) : null],
+              ['Autista', sel.codiceAssociato],
             ];
             const noteSel = tutteLeNote.filter((n) => n.entityId === sel.id).slice(0, 3);
             return (

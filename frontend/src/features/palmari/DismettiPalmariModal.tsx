@@ -92,7 +92,7 @@ export default function DismettiPalmariModal({ open, palmari, onClose, onDone }:
                     <tr key={p.id} className={sel.has(p.id) ? '' : 'is-off'} onClick={() => toggle(p.id)} style={{ cursor: 'pointer' }}>
                       <td><input type="checkbox" checked={sel.has(p.id)} onChange={() => toggle(p.id)} onClick={(e) => e.stopPropagation()} aria-label={`Seleziona ${p.codice}`} /></td>
                       <td className="ds-mono">{p.codice}</td>
-                      <td>{p.stato === 'ASSEGNATO' ? 'Assegnato' : p.stato === 'DISPONIBILE' ? 'Disponibile' : p.stato === 'GUASTO' ? 'Guasto' : p.stato}</td>
+                      <td>{p.stato === 'ASSEGNATO' ? 'Assegnato' : p.stato === 'DISPONIBILE' ? 'Disponibile' : p.stato === 'GUASTO' ? 'Guasto' : p.stato === 'INTERNO' ? 'Uso interno' : p.stato}</td>
                       <td className="pim-ell">{att?.ragioneSociale ?? att?.padroncino?.ragioneSociale ?? <span className="pim-muted">—</span>}</td>
                       <td>{att ? fmtData(att.dataInizio) : '—'}</td>
                     </tr>
