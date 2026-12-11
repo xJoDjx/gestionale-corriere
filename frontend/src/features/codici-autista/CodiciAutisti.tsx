@@ -11,7 +11,7 @@ import './CodiciAutisti.css';
 import '../mezzi/Flotta.css';
 import '../palmari/Palmari2.css';
 import TaskList from '../../components/ds/TaskList';
-import { Page, PageHeader, Card, Kpis, Button, IconButton, SegTabs, Tabs, SearchBox, Th, Dot, Empty, Alert, Icon, C, fmtEur as fmtEur2, fmtNum as fmtNum2 } from '../../components/ds';
+import { Page, PageHeader, Card, Kpis, Button, IconButton, SegTabs, Tabs, SearchBox, Th, Dot, Empty, Alert, Icon, C, fmtEur as fmtEur2, fmtNum as fmtNum2, PromemoriaButton } from '../../components/ds';
 import type { Tone } from '../../components/ds';
 
 function describeAudit(log: AuditLogEntry): string {
@@ -267,7 +267,7 @@ export default function CodiciAutisti() {
         title="Codici autista"
         sub={`${autisti.length} codici · tariffe, target, bonus/malus e zone`}
         actions={<>
-          <Button icon="check" onClick={() => setPannello('attivita')}>Promemoria</Button>
+          <PromemoriaButton aperti={tasks.filter(t => !t.completata).length} onClick={() => setPannello('attivita')} />
           <Button icon="plus" variant="primary" onClick={() => setNuovoOpen(true)}>Nuovo codice</Button>
         </>}
       />

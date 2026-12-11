@@ -392,3 +392,17 @@ export function FilterMenu({ label, value, allValue, allLabel = 'Tutti', options
     </div>
   );
 }
+
+
+/** Pulsante "Promemoria": se ci sono cose da fare è evidenziato (arancione) con un badge rosso col numero. */
+export function PromemoriaButton({ aperti, onClick }: { aperti: number; onClick: () => void }) {
+  const on = aperti > 0;
+  return (
+    <button type="button" className={cx('ds-btn ds-promem', on && 'is-on')} onClick={onClick}
+      title={on ? `${aperti} ${aperti === 1 ? 'promemoria da fare' : 'promemoria da fare'}` : 'Nessun promemoria da fare'}>
+      <Icon name="check" size={14} />
+      <span>Promemoria</span>
+      {on && <span className="ds-promem-n" aria-label={`${aperti} da fare`}>{aperti}</span>}
+    </button>
+  );
+}
