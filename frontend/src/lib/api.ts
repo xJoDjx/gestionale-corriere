@@ -335,6 +335,9 @@ export const palmariApi = {
   /** Corregge le date di un'assegnazione senza chiuderla (dataFine null = in corso) */
   correggiDateAssegnazione: (assegnazioneId: string, date: { dataInizio?: string; dataFine?: string | null }) =>
     api.put(`/palmari/assegnazioni/${assegnazioneId}/date`, date),
+  /** Dismissione in blocco: chiude le assegnazioni alla data e porta i palmari a DISMESSO */
+  dismetti: (ids: string[], data: string) =>
+    api.post<{ dismessi: number; assegnazioniChiuse: number; errori: number; esiti: { id: string; codice: string; esito: string; errore?: string }[] }>('/palmari/dismetti', { ids, data }),
   /** Import lista fornitore: anteprima (nessuna scrittura) */
   importAnteprima: async (file: File): Promise<ImportPalmariAnteprima> => {
     const fd = new FormData();

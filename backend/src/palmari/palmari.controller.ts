@@ -42,6 +42,12 @@ export class PalmariController {
     return this.service.importaExcel(file.buffer);
   }
 
+  /** Dismissione in blocco: chiude le assegnazioni alla data indicata e porta a DISMESSO */
+  @Post('dismetti')
+  dismetti(@Body() body: any, @Req() req: any) {
+    return this.service.dismettiInBlocco(body, req.user.id);
+  }
+
   /** Import lista fornitore: anteprima (nessuna scrittura) */
   @Post('import/anteprima')
   @UseInterceptors(FileInterceptor('file', { storage: memoryStorage() }))
