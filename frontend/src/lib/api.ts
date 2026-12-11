@@ -284,7 +284,9 @@ export interface Palmare {
   imei: string | null;
   simNumero: string | null;
   tariffaMensile: number | null;
-  stato: 'DISPONIBILE' | 'ASSEGNATO' | 'GUASTO' | 'DISMESSO';
+  stato: 'DISPONIBILE' | 'ASSEGNATO' | 'GUASTO' | 'DISMESSO' | 'INTERNO';
+  /** Autista che usa il palmare (codice autista o nome) */
+  codiceAssociato?: string | null;
   note: string | null;
   createdAt: string;
   assegnazioni: AssegnazionePalmare[];
@@ -315,6 +317,8 @@ export interface CreatePalmarePayload {
   tariffaMensile?: number;
   stato?: string;
   note?: string;
+  /** Autista che usa il palmare (codice autista o nome); null per svuotarlo */
+  codiceAssociato?: string | null;
 }
 
 // ─── PALMARI API ──────────────────────────────────────

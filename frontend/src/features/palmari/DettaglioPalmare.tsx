@@ -20,6 +20,7 @@ const STATO_META: Record<string, { label: string; tone: string }> = {
   ASSEGNATO:   { label: 'Assegnato',   tone: 'ok' },
   GUASTO:      { label: 'Guasto',      tone: 'ko' },
   DISMESSO:    { label: 'Dismesso',    tone: 'na' },
+  INTERNO:     { label: 'Uso interno', tone: 'info' },
 };
 
 type TabKey = 'info' | 'assegnazioni' | 'note' | 'log';
@@ -101,6 +102,7 @@ export default function DettaglioPalmare() {
         modello: form.modello ?? undefined,
         imei: form.imei ?? undefined,
         simNumero: form.simNumero ?? undefined,
+        codiceAssociato: (form.codiceAssociato ?? '').trim() || null,
         tariffaMensile: form.tariffaMensile ?? undefined,
         stato: form.stato,
         note: form.note ?? undefined,
@@ -205,6 +207,7 @@ export default function DettaglioPalmare() {
                   <option value="ASSEGNATO">Assegnato</option>
                   <option value="GUASTO">Guasto</option>
                   <option value="DISMESSO">Dismesso</option>
+                  <option value="INTERNO">Uso interno (deposito)</option>
                 </select>
               </Campo>
               <Campo label="Marca">
@@ -215,6 +218,9 @@ export default function DettaglioPalmare() {
               </Campo>
               <Campo label="IMEI / seriale">
                 <input className="ds-input mono" value={form.imei ?? ''} onChange={(e) => set('imei', e.target.value)} placeholder="—" />
+              </Campo>
+              <Campo label="Autista (codice o nome)">
+                <input className="ds-input" value={form.codiceAssociato ?? ''} onChange={(e) => set('codiceAssociato', e.target.value)} placeholder="es. 5034 o Mario Rossi" />
               </Campo>
               <Campo label="SIM / numero">
                 <input className="ds-input mono" value={form.simNumero ?? ''} onChange={(e) => set('simNumero', e.target.value)} placeholder="—" />

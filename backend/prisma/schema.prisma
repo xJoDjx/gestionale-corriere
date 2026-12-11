@@ -52,6 +52,7 @@ enum StatoPalmare {
   ASSEGNATO
   GUASTO
   DISMESSO
+  INTERNO
 }
 
 enum StatoConteggio {

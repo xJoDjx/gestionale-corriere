@@ -6,6 +6,7 @@ export enum StatoPalmareEnum {
   ASSEGNATO = 'ASSEGNATO',
   GUASTO = 'GUASTO',
   DISMESSO = 'DISMESSO',
+  INTERNO = 'INTERNO',
 }
 
 export class CreatePalmareDto {
@@ -27,6 +28,11 @@ export class CreatePalmareDto {
   @IsOptional()
   @IsString()
   simNumero?: string;
+
+  /** Autista che usa il palmare (codice autista o nome) */
+  @IsOptional()
+  @IsString()
+  codiceAssociato?: string;
 
   @IsOptional()
   @Type(() => Number)
@@ -62,6 +68,11 @@ export class UpdatePalmareDto {
   @IsOptional()
   @IsString()
   simNumero?: string;
+
+  /** Autista che usa il palmare (codice autista o nome) */
+  @IsOptional()
+  @IsString()
+  codiceAssociato?: string;
 
   @IsOptional()
   @Type(() => Number)
