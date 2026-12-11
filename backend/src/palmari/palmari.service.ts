@@ -1,5 +1,5 @@
 import { correggiDateAssegnazione } from '../common/correggi-date-assegnazione.util';
-import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
+import { Injectable, NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
 import { resolveDataFineAssegnazione } from '../common/data-fine-assegnazione.util';
 import * as XLSX from 'xlsx';
 import { PrismaService } from '../prisma/prisma.service';
@@ -207,6 +207,37 @@ export class PalmariService {
     }
 
     return risultati;
+  }
+
+  // ─── Dismissione in blocco (es. palmari restituiti al fornitore) ──────────
+  /** Chiude le assegnazioni attive alla data indicata e porta i palmari a DISMESSO. */
+  async dismettiInBlocco(body: { ids: string[]; data: string }, userId: string) {
+    if (!Array.isArray(body?.ids) || !body.ids.length) throw new BadRequestException('Nessun palmare selezionato');
+    if (!body.data || isNaN(new Date(body.data).getTime())) throw new BadRequestException('Data di restituzione non valida');
+    const esiti: { id: string; codice: string; esito: string; errore?: string }[] = [];
+    let dismessi = 0, assegnazioniChiuse = 0;
+    for (const id of body.ids) {
+      const p = await this.prisma.palmare.findFirst({
+        where: { id, deletedAt: null },
+        include: { assegnazioni: { where: { deletedAt: null, dataFine: null } } },
+      });
+      if (!p) { esiti.push({ id, codice: id, esito: 'errore', errore: 'Palmare non trovato' }); continue; }
+      try {
+        for (const a of p.assegnazioni) {
+          await this.chiudiAssegnazione(a.id, userId, body.data);
+          assegnazioniChiuse++;
+        }
+        if (p.stato !== 'DISMESSO') {
+          const dopo = await this.prisma.palmare.update({ where: { id }, data: { stato: 'DISMESSO' } });
+          await this.audit.log({ userId, entityType: 'palmare', entityId: id, azione: 'UPDATE', dataPrima: p as any, dataDopo: dopo as any });
+        }
+        dismessi++;
+        esiti.push({ id, codice: p.codice, esito: p.assegnazioni.length ? 'assegnazione chiusa, dismesso' : 'dismesso' });
+      } catch (e: any) {
+        esiti.push({ id, codice: p.codice, esito: 'errore', errore: e?.message ?? String(e) });
+      }
+    }
+    return { dismessi, assegnazioniChiuse, errori: esiti.filter((e) => e.esito === 'errore').length, esiti };
   }
 
   // ─── Import massivo da lista fornitore (anteprima + conferma) ──────────────

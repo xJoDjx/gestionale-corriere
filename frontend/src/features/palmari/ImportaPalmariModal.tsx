@@ -16,6 +16,7 @@ function azione(r: Riga): { label: string; tone: 'new' | 'move' | 'ok' | 'warn' 
   if (!r.includi) return { label: 'Esclusa', tone: 'skip' };
   const att = r.palmare?.assegnatoA;
   if (!r.palmare) return r.padroncinoId ? { label: 'Nuovo + assegna', tone: 'new' } : { label: 'Nuovo, non assegnato', tone: 'warn' };
+  if (r.palmare.stato === 'DISMESSO') return r.padroncinoId ? { label: 'Riattiva + assegna', tone: 'new' } : { label: 'Dismesso, resta così', tone: 'ok' };
   if (!r.padroncinoId) return { label: 'Già presente', tone: 'ok' };
   if (att?.id === r.padroncinoId) return { label: 'Già assegnato qui', tone: 'ok' };
   return att ? { label: 'Cambia assegnazione', tone: 'move' } : { label: 'Assegna', tone: 'new' };
@@ -173,7 +174,7 @@ export default function ImportaPalmariModal({ open, onClose, onDone }: { open: b
                       <td className="pim-ell">
                         {!r.palmare ? <span className="pim-muted">Non presente</span>
                           : <span title={`${r.palmare.codice}${r.palmare.assegnatoA ? ` · ${r.palmare.assegnatoA.ragioneSociale} dal ${fmtData(r.palmare.assegnatoA.dataInizio)}` : ' · non assegnato'}`}>
-                              {r.palmare.assegnatoA ? <>{r.palmare.assegnatoA.ragioneSociale} <span className="pim-muted">dal {fmtData(r.palmare.assegnatoA.dataInizio)}</span></> : <span className="pim-muted">Presente, non assegnato</span>}
+                              {r.palmare.assegnatoA ? <>{r.palmare.assegnatoA.ragioneSociale} <span className="pim-muted">dal {fmtData(r.palmare.assegnatoA.dataInizio)}</span></> : <span className="pim-muted">{r.palmare.stato === 'DISMESSO' ? 'Dismesso' : 'Presente, non assegnato'}</span>}
                             </span>}
                       </td>
                       <td className="ds-mono">{r.autista ?? ''}</td>
