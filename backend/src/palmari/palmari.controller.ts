@@ -42,6 +42,22 @@ export class PalmariController {
     return this.service.importaExcel(file.buffer);
   }
 
+  /** Import lista fornitore: anteprima (nessuna scrittura) */
+  @Post('import/anteprima')
+  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage() }))
+  async anteprimaImport(@UploadedFile() file: Express.Multer.File) {
+    if (!file) throw new BadRequestException('File obbligatorio');
+    const n = file.originalname.toLowerCase();
+    if (!/\.(xlsx|xls|csv)$/.test(n)) throw new BadRequestException('Formato non supportato. Usa .xlsx, .xls o .csv');
+    return this.service.anteprimaImport(file.buffer);
+  }
+
+  /** Import lista fornitore: conferma (crea, completa, assegna) */
+  @Post('import/conferma')
+  confermaImport(@Body() body: any, @Req() req: any) {
+    return this.service.confermaImport(body, req.user.id);
+  }
+
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.service.findOne(id);

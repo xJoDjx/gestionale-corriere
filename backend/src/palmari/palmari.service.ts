@@ -5,6 +5,7 @@ import * as XLSX from 'xlsx';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { CreatePalmareDto, UpdatePalmareDto, CreateAssegnazionePalmareDto } from './palmari.dto';
+import { leggiFileImport, abbinaPadroncino } from './palmari-import';
 
 @Injectable()
 export class PalmariService {
@@ -206,6 +207,96 @@ export class PalmariService {
     }
 
     return risultati;
+  }
+
+  // ─── Import massivo da lista fornitore (anteprima + conferma) ──────────────
+  private async trovaPerAsset(asset: string, imei: string | null) {
+    const a = asset.trim().toUpperCase();
+    const codici = [a, `ITCS_${a}`];
+    const byCodice = await this.prisma.palmare.findFirst({
+      where: { deletedAt: null, codice: { in: codici } },
+      include: { assegnazioni: { where: { deletedAt: null, dataFine: null }, include: { padroncino: { select: { id: true, ragioneSociale: true } } } } },
+    });
+    if (byCodice || !imei) return byCodice;
+    return this.prisma.palmare.findFirst({
+      where: { deletedAt: null, imei },
+      include: { assegnazioni: { where: { deletedAt: null, dataFine: null }, include: { padroncino: { select: { id: true, ragioneSociale: true } } } } },
+    });
+  }
+
+  async anteprimaImport(buffer: Buffer) {
+    const righe = leggiFileImport(buffer);
+    const padroncini = await this.prisma.padroncino.findMany({
+      where: { deletedAt: null }, select: { id: true, ragioneSociale: true }, orderBy: { ragioneSociale: 'asc' },
+    });
+    // tariffa proposta per i nuovi = la più usata tra i palmari esistenti
+    const tariffe = await this.prisma.palmare.groupBy({
+      by: ['tariffaMensile'], where: { deletedAt: null, tariffaMensile: { not: null } }, _count: { _all: true },
+    });
+    tariffe.sort((a, b) => b._count._all - a._count._all);
+    const out: any[] = [];
+    for (const r of righe) {
+      const p = await this.trovaPerAsset(r.asset, r.imei);
+      const att = p?.assegnazioni?.[0];
+      out.push({
+        ...r,
+        padroncinoId: abbinaPadroncino(r.pda, padroncini),
+        palmare: p ? {
+          id: p.id, codice: p.codice, stato: p.stato, imei: p.imei, modello: p.modello, codiceAssociato: p.codiceAssociato,
+          assegnatoA: att ? { id: att.padroncino.id, ragioneSociale: att.padroncino.ragioneSociale, dataInizio: att.dataInizio } : null,
+        } : null,
+      });
+    }
+    return { righe: out, padroncini, tariffaSuggerita: tariffe[0]?.tariffaMensile != null ? Number(tariffe[0].tariffaMensile) : null };
+  }
+
+  async confermaImport(body: {
+    righe: { asset: string; modello?: string | null; imei?: string | null; autista?: string | null; padroncinoId?: string | null; dataInizio?: string | null }[];
+    tariffaMensile?: number | null;
+  }, userId: string) {
+    const esiti: { asset: string; esito: string; errore?: string }[] = [];
+    let creati = 0, aggiornati = 0, assegnati = 0, invariati = 0;
+    for (const r of body.righe ?? []) {
+      const asset = String(r.asset ?? '').trim();
+      if (!asset) continue;
+      try {
+        let p = await this.trovaPerAsset(asset, r.imei ?? null);
+        const azioni: string[] = [];
+        if (!p) {
+          const creato = await this.create({
+            codice: `ITCS_${asset.toUpperCase()}`,
+            ...(r.modello ? { modello: r.modello } : {}),
+            ...(r.imei ? { imei: r.imei } : {}),
+            ...(r.autista ? { codiceAssociato: r.autista } : {}),
+            ...(body.tariffaMensile != null ? { tariffaMensile: body.tariffaMensile } : {}),
+          } as any, userId);
+          creati++; azioni.push('creato');
+          p = await this.trovaPerAsset(asset, null);
+        } else {
+          // completa i dati mancanti, senza sovrascrivere quelli già inseriti
+          const upd: any = {};
+          if (r.imei && !p.imei) upd.imei = r.imei;
+          if (r.modello && !p.modello) upd.modello = r.modello;
+          if (r.autista && r.autista !== p.codiceAssociato) upd.codiceAssociato = r.autista;
+          if (Object.keys(upd).length) { await this.update(p.id, upd, userId); aggiornati++; azioni.push('dati completati'); }
+        }
+        const att = p!.assegnazioni?.[0];
+        if (r.padroncinoId) {
+          if (att && att.padroncinoId === r.padroncinoId) {
+            azioni.push('già assegnato');
+          } else {
+            const data = r.dataInizio || new Date().toISOString().slice(0, 10);
+            await this.createAssegnazione(p!.id, { padroncinoId: r.padroncinoId, dataInizio: data }, userId);
+            assegnati++; azioni.push(att ? 'riassegnato' : 'assegnato');
+          }
+        }
+        if (!azioni.length) { invariati++; azioni.push('nessuna modifica'); }
+        esiti.push({ asset, esito: azioni.join(', ') });
+      } catch (e: any) {
+        esiti.push({ asset, esito: 'errore', errore: e?.message ?? String(e) });
+      }
+    }
+    return { creati, aggiornati, assegnati, invariati, errori: esiti.filter((e) => e.esito === 'errore').length, esiti };
   }
 
   async create(dto: CreatePalmareDto, userId: string) {

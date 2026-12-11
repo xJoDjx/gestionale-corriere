@@ -335,6 +335,18 @@ export const palmariApi = {
   /** Corregge le date di un'assegnazione senza chiuderla (dataFine null = in corso) */
   correggiDateAssegnazione: (assegnazioneId: string, date: { dataInizio?: string; dataFine?: string | null }) =>
     api.put(`/palmari/assegnazioni/${assegnazioneId}/date`, date),
+  /** Import lista fornitore: anteprima (nessuna scrittura) */
+  importAnteprima: async (file: File): Promise<ImportPalmariAnteprima> => {
+    const fd = new FormData();
+    fd.append('file', file);
+    const token = getAuthToken();
+    const res = await fetch(`${API_BASE}/palmari/import/anteprima`, { method: 'POST', body: fd, headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    if (res.status === 401) { localStorage.removeItem('token'); localStorage.removeItem('auth-storage'); window.location.href = '/login'; throw new Error('Sessione scaduta'); }
+    if (!res.ok) { const e = await res.json().catch(() => ({ message: res.statusText })); throw new Error(e.message || 'Lettura del file non riuscita'); }
+    return res.json();
+  },
+  importConferma: (body: { righe: ImportPalmariRigaConferma[]; tariffaMensile?: number | null }) =>
+    api.post<ImportPalmariEsito>('/palmari/import/conferma', body),
   importaExcel: (file: File): Promise<{ creati: number; saltati: number; errori: string[] }> => {
     const formData = new FormData();
     formData.append('file', file);
@@ -1250,3 +1262,16 @@ export const registroMezziApi = {
   remove: (id: string) => api.delete<{ deleted: boolean }>(`/registro-mezzi/${id}`),
   sincronizza: () => api.post<{ conteggi: number; voci: number }>('/registro-mezzi/sincronizza', {}),
 };
+
+// ─── Import massivo palmari (lista fornitore) ───────────────────────────────
+export interface ImportPalmariRiga {
+  riga: number; asset: string; componente: string | null; modello: string | null; imei: string | null;
+  fornitoIl: string | null; pda: string | null; autista: string | null; padroncinoId: string | null;
+  palmare: {
+    id: string; codice: string; stato: string; imei: string | null; modello: string | null; codiceAssociato: string | null;
+    assegnatoA: { id: string; ragioneSociale: string; dataInizio: string } | null;
+  } | null;
+}
+export interface ImportPalmariAnteprima { righe: ImportPalmariRiga[]; padroncini: { id: string; ragioneSociale: string }[]; tariffaSuggerita: number | null }
+export interface ImportPalmariRigaConferma { asset: string; modello?: string | null; imei?: string | null; autista?: string | null; padroncinoId?: string | null; dataInizio?: string | null }
+export interface ImportPalmariEsito { creati: number; aggiornati: number; assegnati: number; invariati: number; errori: number; esiti: { asset: string; esito: string; errore?: string }[] }
