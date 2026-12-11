@@ -201,3 +201,9 @@ th[aria-sort="ascending"] .ds-sortbtn, th[aria-sort="descending"] .ds-sortbtn { 
 .ds-fmenu-l { flex: 1 1 auto; }
 .ds-fmenu-n { font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .ds-fmenu-sep { height: 1px; background: var(--border); margin: 4px 2px; }
+
+/* Pulsante Promemoria evidenziato quando ci sono cose da fare */
+.ds-promem { position: relative; }
+.ds-promem.is-on { background: #FFF7ED; border-color: #FDBA74; color: #9A3412; font-weight: 600; }
+.ds-promem.is-on:hover { background: #FFEDD5; border-color: #FB923C; }
+.ds-promem-n { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: #DC2626; color: #FFFFFF; font-size: 11.5px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px #FFFFFF; }

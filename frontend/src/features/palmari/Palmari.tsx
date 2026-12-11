@@ -10,7 +10,7 @@ import './Palmari.css';
 import '../mezzi/Flotta.css';
 import './Palmari2.css';
 import TaskList from '../../components/ds/TaskList';
-import { Page, PageHeader, Card, Kpis, Button, IconButton, SegTabs, Tabs, SearchBox, Th, Dot, Empty, Alert, Icon, C, fmtEur as fmtEur2 } from '../../components/ds';
+import { Page, PageHeader, Card, Kpis, Button, IconButton, SegTabs, Tabs, SearchBox, Th, Dot, Empty, Alert, Icon, C, fmtEur as fmtEur2, PromemoriaButton } from '../../components/ds';
 import type { Tone } from '../../components/ds';
 
 const AUDIT_BADGE: Record<string, { label: string; cls: string }> = {
@@ -302,7 +302,7 @@ export default function Palmari() {
         title="Palmari"
         sub={`${palmari.length} dispositivi · assegnazioni, tariffe e storico`}
         actions={<>
-          <Button icon="check" onClick={() => setPannello('attivita')}>Promemoria</Button>
+          <PromemoriaButton aperti={tasks.filter(t => !t.completata).length} onClick={() => setPannello('attivita')} />
           <Button icon="plus" variant="primary" onClick={() => setNuovoOpen(true)}>Nuovo palmare</Button>
         </>}
       />

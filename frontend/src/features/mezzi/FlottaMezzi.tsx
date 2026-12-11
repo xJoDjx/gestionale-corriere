@@ -13,8 +13,7 @@ import type { TaskModalSubmitData } from '../../components/ui/TaskModal';
 import { type AuditEntry, getHumanReadableDescription, fmtDate as fmtDateOra } from '../../lib/auditFormat';
 import {
   Page, PageHeader, Button, IconButton, Tabs, SegTabs, Empty, Alert, Th, Icon, FilterMenu, C,
-  fmtNum, type Tone, type IconName,
-} from '../../components/ds';
+  fmtNum, type Tone, type IconName, PromemoriaButton } from '../../components/ds';
 import TaskList from '../../components/ds/TaskList';
 import './FlottaMezzi.css';
 import './Flotta.css';
@@ -595,7 +594,7 @@ export default function FlottaMezzi() {
         actions={<>
           <input ref={importInputRef} type="file" accept=".xlsx,.xls" style={{ display: 'none' }} onChange={handleImportaExcel} />
           <Button icon="doc" onClick={() => navigate('/flotta/verbali')}>Verbali e addebiti</Button>
-          <Button icon="check" onClick={() => setPannello('attivita')}>Promemoria{tasks.filter(t => !t.completata).length ? ` · ${tasks.filter(t => !t.completata).length}` : ''}</Button>
+          <PromemoriaButton aperti={tasks.filter(t => !t.completata).length} onClick={() => setPannello('attivita')} />
           <Button icon="upload" onClick={() => importInputRef.current?.click()} disabled={importando}>{importando ? 'Importazione…' : 'Importa Excel'}</Button>
           <Button icon="doc" onClick={apriContratti}>Contratto multiplo</Button>
           <Button icon="plus" variant="primary" onClick={() => setNuovoOpen(true)}>Nuovo mezzo</Button>
