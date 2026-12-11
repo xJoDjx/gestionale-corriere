@@ -259,7 +259,7 @@ export default function Palmari() {
     GUASTO: palmari.filter((p) => p.stato === 'GUASTO').length,
     DISMESSO: palmari.filter((p) => p.stato === 'DISMESSO').length,
   }), [palmari]);
-  // Assegnazioni da verificare: inizio nel futuro, periodi sovrapposti, tariffa a zero
+  // Assegnazioni da verificare: inizio nel futuro, periodi sovrapposti
   const verifiche = useMemo(() => {
     const out: { id: string; testo: string }[] = [];
     for (const p of palmari) {
@@ -271,7 +271,7 @@ export default function Palmari() {
         const prevFine = ass[i - 1].dataFine ?? '9999';
         if (ass[i].dataInizio.slice(0, 10) < prevFine.slice(0, 10)) { motivi.push(`ha due assegnazioni sovrapposte (${ass[i - 1].ragioneSociale} e ${ass[i].ragioneSociale})`); break; }
       }
-      if (p.stato === 'ASSEGNATO' && (p.tariffaMensile == null || Number(p.tariffaMensile) === 0)) motivi.push('ha tariffa € 0');
+      // Tariffa € 0 non è un'anomalia: palmari in comodato d'uso
       if (motivi.length) out.push({ id: p.id, testo: `${p.codice} ${motivi.join(' e ')}` });
     }
     return out;

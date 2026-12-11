@@ -209,6 +209,17 @@ export class PalmariService {
     return risultati;
   }
 
+  /** Ultimo giorno già coperto da un'assegnazione del palmare (inizio dell'attiva, o fine più recente). */
+  private async ultimoGiornoOccupato(palmareId: string): Promise<Date | null> {
+    const ass = await this.prisma.assegnazionePalmare.findMany({ where: { palmareId, deletedAt: null } });
+    let max: Date | null = null;
+    for (const a of ass) {
+      const d = a.dataFine ? new Date(a.dataFine) : new Date(a.dataInizio);
+      if (!max || d > max) max = d;
+    }
+    return max;
+  }
+
   // ─── Dismissione in blocco (es. palmari restituiti al fornitore) ──────────
   /** Chiude le assegnazioni attive alla data indicata e porta i palmari a DISMESSO. */
   async dismettiInBlocco(body: { ids: string[]; data: string }, userId: string) {
@@ -316,7 +327,10 @@ export class PalmariService {
           if (att && att.padroncinoId === r.padroncinoId) {
             azioni.push('già assegnato');
           } else {
-            const data = r.dataInizio || new Date().toISOString().slice(0, 10);
+            let data = r.dataInizio || new Date().toISOString().slice(0, 10);
+            // Mai prima dell'ultima assegnazione del palmare (es. "FORNITO IL" vecchio su un palmare riattivato)
+            const ultimo = await this.ultimoGiornoOccupato(p!.id);
+            if (ultimo && data < ultimo.toISOString().slice(0, 10)) { data = ultimo.toISOString().slice(0, 10); azioni.push(`inizio spostato al ${ultimo.toLocaleDateString('it-IT')}`); }
             await this.createAssegnazione(p!.id, { padroncinoId: r.padroncinoId, dataInizio: data }, userId);
             assegnati++; azioni.push(att ? 'riassegnato' : 'assegnato');
           }
@@ -362,6 +376,18 @@ export class PalmariService {
 
   async createAssegnazione(palmareId: string, dto: CreateAssegnazionePalmareDto, userId: string) {
     const palmareInfo = await this.findOne(palmareId);
+
+    // La nuova assegnazione non può iniziare prima dell'ultima (attiva o chiusa) dello stesso palmare:
+    // creerebbe periodi sovrapposti, cioè giorni addebitati due volte.
+    const inizioNuova = new Date(dto.dataInizio);
+    if (isNaN(inizioNuova.getTime())) throw new BadRequestException('Data di inizio non valida');
+    const ultimo = await this.ultimoGiornoOccupato(palmareId);
+    const day = (d: Date) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+    if (ultimo && day(inizioNuova) < day(ultimo)) {
+      throw new BadRequestException(
+        `La nuova assegnazione non può iniziare prima del ${ultimo.toLocaleDateString('it-IT')}: il palmare risulta già assegnato fino a quella data`,
+      );
+    }
 
     // Chiudi assegnazione attiva
     const attiva = await this.prisma.assegnazionePalmare.findFirst({
