@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { palmariApi, noteApi, auditApi, taskApi } from '../../lib/api';
 import type { Palmare, PalmariStats, Nota, AuditLogEntry, TaskItem } from '../../lib/api';
 import NuovoPalmareModal, { NuovoPalmare } from './NuovoPalmareModal';
+import ImportaPalmariModal from './ImportaPalmariModal';
 import TaskModal from '../../components/ui/TaskModal';
 import type { TaskModalSubmitData } from '../../components/ui/TaskModal';
 import './Palmari.css';
@@ -102,6 +103,7 @@ export default function Palmari() {
   const [sortDir,    setSortDir]    = useState<SortDir>('asc');
 
   const [tasks,         setTasks]         = useState<TaskItem[]>([]);
+  const [importOpen,    setImportOpen]    = useState(false);
   const [taskModalOpen, setTaskModalOpen] = useState(false);
   const [editingTask,   setEditingTask]   = useState<TaskItem | null>(null);
   const [taskSaving,    setTaskSaving]    = useState(false);
@@ -303,6 +305,7 @@ export default function Palmari() {
         sub={`${palmari.length} dispositivi · assegnazioni, tariffe e storico`}
         actions={<>
           <PromemoriaButton aperti={tasks.filter(t => !t.completata).length} onClick={() => setPannello('attivita')} />
+          <Button icon="upload" onClick={() => setImportOpen(true)}>Importa Excel</Button>
           <Button icon="plus" variant="primary" onClick={() => setNuovoOpen(true)}>Nuovo palmare</Button>
         </>}
       />
@@ -537,6 +540,7 @@ export default function Palmari() {
         editingTask={editingTask}
       />
 
+      <ImportaPalmariModal open={importOpen} onClose={() => setImportOpen(false)} onDone={() => load()} />
       <NuovoPalmareModal open={nuovoOpen} onClose={() => setNuovoOpen(false)} onSave={handleCreate} />
     </Page>
   );
