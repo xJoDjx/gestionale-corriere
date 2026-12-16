@@ -1,11 +1,11 @@
 import {
-  Controller, Get, Post, Put, Delete, Param, Query, Body,
+  Controller, Get, Post, Put, Delete, Param, Query, Body, Req,
   UseInterceptors, UploadedFile, BadRequestException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { CarteEniService } from './carte-eni.service';
-import { CreateCartaEniDto, UpdateCartaEniDto, AggiornaPrezzoGiornoDto, UpdateStazioneEniDto, CreateStazioneEniDto } from './carte-eni.dto';
+import { CreateCartaEniDto, UpdateCartaEniDto, AggiornaPrezzoGiornoDto, UpdateStazioneEniDto, CreateStazioneEniDto, AssegnaCartaEniDto, UpdateAssegnazioneCartaEniDto, RestituisciCartaEniDto } from './carte-eni.dto';
 
 @Controller('carte-eni')
 export class CarteEniController {
@@ -18,13 +18,34 @@ export class CarteEniController {
   }
 
   @Post('carte')
-  createCarta(@Body() dto: CreateCartaEniDto) {
-    return this.service.createCarta(dto);
+  createCarta(@Body() dto: CreateCartaEniDto, @Req() req: any) {
+    return this.service.createCarta(dto, req.user?.id);
   }
 
   @Put('carte/:id')
-  updateCarta(@Param('id') id: string, @Body() dto: UpdateCartaEniDto) {
-    return this.service.updateCarta(id, dto);
+  updateCarta(@Param('id') id: string, @Body() dto: UpdateCartaEniDto, @Req() req: any) {
+    return this.service.updateCarta(id, dto, req.user?.id);
+  }
+
+  // ── Storico assegnazioni della carta ──
+  @Get('carte/:id/assegnazioni')
+  listAssegnazioni(@Param('id') id: string) {
+    return this.service.listAssegnazioni(id);
+  }
+
+  @Post('carte/:id/assegnazioni')
+  assegna(@Param('id') id: string, @Body() dto: AssegnaCartaEniDto, @Req() req: any) {
+    return this.service.assegna(id, dto, req.user.id);
+  }
+
+  @Post('carte/:id/restituisci')
+  restituisci(@Param('id') id: string, @Body() dto: RestituisciCartaEniDto, @Req() req: any) {
+    return this.service.restituisci(id, dto.data, req.user.id);
+  }
+
+  @Put('carte/assegnazioni/:assegnazioneId')
+  aggiornaAssegnazione(@Param('assegnazioneId') aid: string, @Body() dto: UpdateAssegnazioneCartaEniDto, @Req() req: any) {
+    return this.service.aggiornaAssegnazione(aid, dto, req.user.id);
   }
 
   @Delete('carte/:id')

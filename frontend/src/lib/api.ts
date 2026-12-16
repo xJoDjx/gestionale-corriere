@@ -1110,9 +1110,24 @@ export interface CartaEni {
   padroncinoId: string | null;
   padroncino: { id: string; ragioneSociale: string } | null;
   targaAbituale: string | null;
+  /** PIN della carta */
+  pin?: string | null;
   attiva: boolean;
   note: string | null;
   _count?: { transazioni: number };
+}
+
+/** Storico di chi ha avuto la carta */
+export interface AssegnazioneCartaEni {
+  id: string;
+  cartaId: string;
+  utilizzatore: string | null;
+  padroncinoId: string | null;
+  padroncino: { id: string; ragioneSociale: string } | null;
+  targa: string | null;
+  dataInizio: string;
+  dataFine: string | null;
+  note: string | null;
 }
 
 export interface CreateCartaEniPayload {
@@ -1120,6 +1135,7 @@ export interface CreateCartaEniPayload {
   utilizzatore?: string;
   padroncinoId?: string;
   targaAbituale?: string;
+  pin?: string;
   attiva?: boolean;
   note?: string;
 }
@@ -1177,6 +1193,14 @@ export const carteEniApi = {
   createCarta: (data: CreateCartaEniPayload) => api.post<CartaEni>('/carte-eni/carte', data),
   updateCarta: (id: string, data: Partial<CreateCartaEniPayload>) => api.put<CartaEni>(`/carte-eni/carte/${id}`, data),
   deleteCarta: (id: string) => api.delete(`/carte-eni/carte/${id}`),
+
+  // Storico assegnazioni della carta
+  listAssegnazioni: (cartaId: string) => api.get<AssegnazioneCartaEni[]>(`/carte-eni/carte/${cartaId}/assegnazioni`),
+  assegna: (cartaId: string, data: { utilizzatore?: string; padroncinoId?: string; targa?: string; dataInizio: string; note?: string }) =>
+    api.post<AssegnazioneCartaEni>(`/carte-eni/carte/${cartaId}/assegnazioni`, data),
+  restituisci: (cartaId: string, data: string) => api.post<AssegnazioneCartaEni>(`/carte-eni/carte/${cartaId}/restituisci`, { data }),
+  aggiornaAssegnazione: (id: string, data: { utilizzatore?: string; padroncinoId?: string; targa?: string; note?: string; dataInizio?: string; dataFine?: string | null }) =>
+    api.put<AssegnazioneCartaEni>(`/carte-eni/carte/assegnazioni/${id}`, data),
 
   listStazioni: () => api.get<StazioneEni[]>('/carte-eni/stazioni'),
   createStazione: (data: Pick<StazioneEni, 'codiceImpianto'> & Partial<Pick<StazioneEni, 'localita' | 'agevolata' | 'note'>>) =>

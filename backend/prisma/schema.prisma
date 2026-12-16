@@ -225,6 +225,7 @@ model Padroncino {
   conteggiMensili         ConteggioMensile[]
   ricariche               RicaricaElettrica[]
   carteEni                CartaEni[]
+  assegnazioniCarteEni    AssegnazioneCartaEni[]
   registro                RegistroMezzo[]
 
   @@index([deletedAt])
@@ -535,6 +536,8 @@ model CartaEni {
   utilizzatore  String?
   padroncinoId  String?               @map("padroncino_id")
   targaAbituale String?               @map("targa_abituale")
+  /// PIN della carta (visibile solo a chi ha accesso alla sezione Carte ENI)
+  pin           String?
   attiva        Boolean               @default(true)
   note          String?
   createdAt     DateTime              @default(now()) @map("created_at")
@@ -542,10 +545,33 @@ model CartaEni {
   deletedAt     DateTime?             @map("deleted_at")
   padroncino    Padroncino?           @relation(fields: [padroncinoId], references: [id])
   transazioni   TransazioneCartaEni[]
+  assegnazioni  AssegnazioneCartaEni[]
 
   @@index([padroncinoId])
   @@index([deletedAt])
   @@map("carte_eni")
+}
+
+/// Storico di chi ha avuto la carta: utilizzatore, padroncino e targa per periodo.
+/// I campi utilizzatore/padroncinoId/targaAbituale di CartaEni restano la "situazione attuale".
+model AssegnazioneCartaEni {
+  id           String      @id @default(cuid())
+  cartaId      String      @map("carta_id")
+  utilizzatore String?
+  padroncinoId String?     @map("padroncino_id")
+  targa        String?
+  dataInizio   DateTime    @map("data_inizio")
+  dataFine     DateTime?   @map("data_fine")
+  note         String?
+  createdAt    DateTime    @default(now()) @map("created_at")
+  updatedAt    DateTime    @updatedAt @map("updated_at")
+  deletedAt    DateTime?   @map("deleted_at")
+  carta        CartaEni    @relation(fields: [cartaId], references: [id])
+  padroncino   Padroncino? @relation(fields: [padroncinoId], references: [id])
+
+  @@index([cartaId, dataInizio, dataFine])
+  @@index([padroncinoId])
+  @@map("assegnazioni_carte_eni")
 }
 
 // Anagrafica stazioni di servizio Eni (identificate da codiceImpianto). Serve a

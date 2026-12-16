@@ -50,3 +50,33 @@
 .ced-tipo { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 999px; background: #F0FDF4; color: #15803D; font-size: 11px; font-weight: 500; }
 .ced-acts { display: inline-flex; gap: 2px; flex: none; }
 @media (max-width: 640px) { .ced-form { grid-template-columns: 1fr; } }
+
+/* Utilizzatore cliccabile (apre lo storico assegnazioni) e PIN */
+.ce2-holder { display: inline-flex; align-items: center; gap: 6px; max-width: 220px; border: 1px solid transparent; background: none; padding: 4px 8px; margin-left: -8px; border-radius: 7px; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.ce2-holder:hover { border-color: #C7D2FE; background: #F8FAFF; }
+.ce2-holder svg { color: #A1A1AA; flex: none; }
+.ce2-holder:hover svg { color: #3D63F0; }
+.ce2-holder-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.ce2-holder-free { color: #3D63F0; font-size: 12.5px; }
+.ce2-pin { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
+.ce2-pin-v { min-width: 42px; letter-spacing: 1px; }
+/* Finestra assegnazioni carta */
+.cea-wrap { display: flex; flex-direction: column; gap: 12px; }
+.cea-now { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 14px; border-radius: 10px; background: #F4F4F5; }
+.cea-now-l { font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; color: #71717A; }
+.cea-now-v { font-size: 14px; margin-top: 2px; }
+.cea-muted { color: #71717A; font-size: 12.5px; }
+.cea-box { border: 1px solid #C7D2FE; background: #F8FAFF; border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.cea-box-t { font-size: 13px; font-weight: 600; color: #1E3A8A; }
+.cea-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cea-full { grid-column: 1 / -1; }
+.cea-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.cea-err { color: #B91C1C; font-size: 13px; }
+.cea-h { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: #71717A; }
+.cea-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.cea-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid #E4E4E7; border-radius: 9px; }
+.cea-list li.is-now .cea-row { border-color: #BBF7D0; background: #F0FDF4; }
+.cea-dot { width: 8px; height: 8px; border-radius: 999px; background: #D4D4D8; flex: none; }
+.cea-list li.is-now .cea-dot { background: #16A34A; }
+.cea-main { flex: 1 1 auto; min-width: 0; font-size: 13.5px; }
+@media (max-width: 640px) { .cea-form { grid-template-columns: 1fr; } }
