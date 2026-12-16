@@ -1,7 +1,9 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import * as XLSX from 'xlsx';
 import { PrismaService } from '../prisma/prisma.service';
-import { CreateCartaEniDto, UpdateCartaEniDto } from './carte-eni.dto';
+import { CreateCartaEniDto, UpdateCartaEniDto, AssegnaCartaEniDto, UpdateAssegnazioneCartaEniDto } from './carte-eni.dto';
+import { AuditService } from '../audit/audit.service';
+import { correggiDateAssegnazione } from '../common/correggi-date-assegnazione.util';
 
 // Tipi di transazione che rappresentano un rifornimento reale (con prodotto/litri/prezzo).
 // "Authorization + Reservation Outdoor" è solo una pre-autorizzazione (blocco provvisorio,
@@ -85,9 +87,15 @@ function normalizzaProdotto(prodottoRaw: string | null | undefined): CategoriaPr
   return 'ALTRO';
 }
 
+/** Giorno (UTC) di una data, per confronti tra date senza ore. */
+const giorno = (d: Date) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+const oggiUtc = () => { const n = new Date(); return new Date(Date.UTC(n.getFullYear(), n.getMonth(), n.getDate())); };
+/** Il PIN non finisce mai nello storico modifiche */
+const senzaPin = (c: any) => { const { pin: _p, ...resto } = c ?? {}; return resto; };
+
 @Injectable()
 export class CarteEniService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService) {}
 
   // ═══════════════ ANAGRAFICA CARTE ═══════════════
 
@@ -103,32 +111,180 @@ export class CarteEniService {
     return carte;
   }
 
-  async createCarta(dto: CreateCartaEniDto) {
-    return this.prisma.cartaEni.create({
+  async createCarta(dto: CreateCartaEniDto, userId?: string) {
+    const carta = await this.prisma.cartaEni.create({
       data: {
         numeroCarta: dto.numeroCarta.trim(),
         utilizzatore: dto.utilizzatore ?? null,
         padroncinoId: dto.padroncinoId ?? null,
         targaAbituale: dto.targaAbituale ?? null,
+        pin: dto.pin?.trim() || null,
         attiva: dto.attiva ?? true,
         note: dto.note ?? null,
       },
     });
+    // Se nasce già consegnata a qualcuno, apre la prima assegnazione da oggi
+    if (dto.utilizzatore || dto.padroncinoId || dto.targaAbituale) {
+      await this.prisma.assegnazioneCartaEni.create({
+        data: {
+          cartaId: carta.id, utilizzatore: dto.utilizzatore ?? null, padroncinoId: dto.padroncinoId ?? null,
+          targa: dto.targaAbituale ?? null, dataInizio: oggiUtc(),
+        },
+      });
+    }
+    if (userId) await this.audit.log({ userId, entityType: 'carta_eni', entityId: carta.id, azione: 'CREATE', dataDopo: senzaPin(carta) });
+    return carta;
   }
 
-  async updateCarta(id: string, dto: UpdateCartaEniDto) {
+  async updateCarta(id: string, dto: UpdateCartaEniDto, userId?: string) {
     const existing = await this.prisma.cartaEni.findFirst({ where: { id, deletedAt: null } });
     if (!existing) throw new NotFoundException('Carta non trovata');
-    return this.prisma.cartaEni.update({
+    const updated = await this.prisma.cartaEni.update({
       where: { id },
       data: {
         ...(dto.utilizzatore !== undefined && { utilizzatore: dto.utilizzatore }),
         ...(dto.padroncinoId !== undefined && { padroncinoId: dto.padroncinoId }),
         ...(dto.targaAbituale !== undefined && { targaAbituale: dto.targaAbituale }),
+        ...(dto.pin !== undefined && { pin: dto.pin.trim() || null }),
         ...(dto.attiva !== undefined && { attiva: dto.attiva }),
         ...(dto.note !== undefined && { note: dto.note }),
       },
     });
+    // Se cambiano i dati di chi ha la carta, si allinea anche l'assegnazione in corso
+    // (il cambio di utilizzatore con data si fa con "Assegna", che tiene lo storico).
+    if (dto.utilizzatore !== undefined || dto.padroncinoId !== undefined || dto.targaAbituale !== undefined) {
+      const att = await this.assegnazioneInCorso(id);
+      if (att) {
+        await this.prisma.assegnazioneCartaEni.update({
+          where: { id: att.id },
+          data: {
+            ...(dto.utilizzatore !== undefined && { utilizzatore: dto.utilizzatore || null }),
+            ...(dto.padroncinoId !== undefined && { padroncinoId: dto.padroncinoId || null }),
+            ...(dto.targaAbituale !== undefined && { targa: dto.targaAbituale || null }),
+          },
+        });
+      } else if (updated.utilizzatore || updated.padroncinoId || updated.targaAbituale) {
+        await this.prisma.assegnazioneCartaEni.create({
+          data: { cartaId: id, utilizzatore: updated.utilizzatore, padroncinoId: updated.padroncinoId, targa: updated.targaAbituale, dataInizio: oggiUtc() },
+        });
+      }
+    }
+    if (userId) {
+      const pinCambiato = dto.pin !== undefined && (dto.pin.trim() || null) !== existing.pin;
+      await this.audit.log({
+        userId, entityType: 'carta_eni', entityId: id, azione: 'UPDATE',
+        dataPrima: { ...senzaPin(existing), ...(pinCambiato ? { pin: existing.pin ? '••••' : null } : {}) },
+        dataDopo: { ...senzaPin(updated), ...(pinCambiato ? { pin: updated.pin ? '•••• (modificato)' : null } : {}) },
+      });
+    }
+    return updated;
+  }
+
+  // ═══════════════ STORICO ASSEGNAZIONI CARTE ═══════════════
+
+  private assegnazioneInCorso(cartaId: string) {
+    return this.prisma.assegnazioneCartaEni.findFirst({
+      where: { cartaId, deletedAt: null, dataFine: null },
+      orderBy: { dataInizio: 'desc' },
+    });
+  }
+
+  async listAssegnazioni(cartaId: string) {
+    return this.prisma.assegnazioneCartaEni.findMany({
+      where: { cartaId, deletedAt: null },
+      include: { padroncino: { select: { id: true, ragioneSociale: true } } },
+      orderBy: { dataInizio: 'desc' },
+    });
+  }
+
+  /** Consegna la carta a qualcuno da una data: chiude l'assegnazione in corso e apre la nuova. */
+  async assegna(cartaId: string, dto: AssegnaCartaEniDto, userId: string) {
+    const carta = await this.prisma.cartaEni.findFirst({ where: { id: cartaId, deletedAt: null } });
+    if (!carta) throw new NotFoundException('Carta non trovata');
+    if (!dto.utilizzatore?.trim() && !dto.padroncinoId && !dto.targa?.trim()) {
+      throw new BadRequestException('Indica almeno utilizzatore, padroncino o targa');
+    }
+    const inizio = new Date(dto.dataInizio);
+    if (isNaN(inizio.getTime())) throw new BadRequestException('Data di inizio non valida');
+    const ultimo = await this.ultimoGiornoOccupato(cartaId);
+    if (ultimo && giorno(inizio) < giorno(ultimo)) {
+      throw new BadRequestException(`La nuova assegnazione non può iniziare prima del ${ultimo.toLocaleDateString('it-IT')}: la carta risulta già assegnata fino a quella data`);
+    }
+    const att = await this.assegnazioneInCorso(cartaId);
+    if (att) await this.prisma.assegnazioneCartaEni.update({ where: { id: att.id }, data: { dataFine: inizio } });
+    const nuova = await this.prisma.assegnazioneCartaEni.create({
+      data: {
+        cartaId, dataInizio: inizio,
+        utilizzatore: dto.utilizzatore?.trim() || null,
+        padroncinoId: dto.padroncinoId || null,
+        targa: dto.targa?.trim().toUpperCase() || null,
+        note: dto.note?.trim() || null,
+      },
+      include: { padroncino: { select: { id: true, ragioneSociale: true } } },
+    });
+    await this.prisma.cartaEni.update({
+      where: { id: cartaId },
+      data: { utilizzatore: nuova.utilizzatore, padroncinoId: nuova.padroncinoId, targaAbituale: nuova.targa },
+    });
+    await this.audit.log({ userId, entityType: 'assegnazione_carta_eni', entityId: nuova.id, azione: 'ASSEGNA', dataPrima: att as any, dataDopo: { ...nuova, numeroCarta: carta.numeroCarta } as any });
+    return nuova;
+  }
+
+  /** Restituzione: chiude l'assegnazione in corso alla data e lascia la carta senza utilizzatore. */
+  async restituisci(cartaId: string, data: string, userId: string) {
+    const carta = await this.prisma.cartaEni.findFirst({ where: { id: cartaId, deletedAt: null } });
+    if (!carta) throw new NotFoundException('Carta non trovata');
+    const att = await this.assegnazioneInCorso(cartaId);
+    if (!att) throw new BadRequestException('La carta non ha un\'assegnazione in corso');
+    const fine = new Date(data);
+    if (isNaN(fine.getTime())) throw new BadRequestException('Data non valida');
+    if (giorno(fine) < giorno(att.dataInizio)) throw new BadRequestException('La restituzione non può essere prima dell\'inizio dell\'assegnazione');
+    const chiusa = await this.prisma.assegnazioneCartaEni.update({ where: { id: att.id }, data: { dataFine: fine } });
+    await this.prisma.cartaEni.update({ where: { id: cartaId }, data: { utilizzatore: null, padroncinoId: null, targaAbituale: null } });
+    await this.audit.log({ userId, entityType: 'assegnazione_carta_eni', entityId: att.id, azione: 'CHIUDI_ASSEGNAZIONE', dataPrima: att as any, dataDopo: { ...chiusa, numeroCarta: carta.numeroCarta } as any });
+    return chiusa;
+  }
+
+  /** Correzione di un'assegnazione (nome, padroncino, targa, note, date) senza crearne una nuova. */
+  async aggiornaAssegnazione(id: string, dto: UpdateAssegnazioneCartaEniDto, userId: string) {
+    const prima = await this.prisma.assegnazioneCartaEni.findFirst({ where: { id, deletedAt: null } });
+    if (!prima) throw new NotFoundException('Assegnazione non trovata');
+    if (dto.dataInizio !== undefined || dto.dataFine !== undefined) {
+      await correggiDateAssegnazione({
+        delegate: this.prisma.assegnazioneCartaEni, chiave: 'cartaId', id,
+        dataInizio: dto.dataInizio, dataFine: dto.dataFine,
+      });
+    }
+    const dopo = await this.prisma.assegnazioneCartaEni.update({
+      where: { id },
+      data: {
+        ...(dto.utilizzatore !== undefined && { utilizzatore: dto.utilizzatore.trim() || null }),
+        ...(dto.padroncinoId !== undefined && { padroncinoId: dto.padroncinoId || null }),
+        ...(dto.targa !== undefined && { targa: dto.targa.trim().toUpperCase() || null }),
+        ...(dto.note !== undefined && { note: dto.note.trim() || null }),
+      },
+      include: { padroncino: { select: { id: true, ragioneSociale: true } } },
+    });
+    // Allinea la "situazione attuale" della carta con l'assegnazione in corso
+    const att = await this.assegnazioneInCorso(prima.cartaId);
+    await this.prisma.cartaEni.update({
+      where: { id: prima.cartaId },
+      data: att
+        ? { utilizzatore: att.utilizzatore, padroncinoId: att.padroncinoId, targaAbituale: att.targa }
+        : { utilizzatore: null, padroncinoId: null, targaAbituale: null },
+    });
+    await this.audit.log({ userId, entityType: 'assegnazione_carta_eni', entityId: id, azione: 'UPDATE', dataPrima: prima as any, dataDopo: dopo as any });
+    return dopo;
+  }
+
+  private async ultimoGiornoOccupato(cartaId: string): Promise<Date | null> {
+    const ass = await this.prisma.assegnazioneCartaEni.findMany({ where: { cartaId, deletedAt: null } });
+    let max: Date | null = null;
+    for (const a of ass) {
+      const d = a.dataFine ?? a.dataInizio;
+      if (!max || d > max) max = d;
+    }
+    return max;
   }
 
   async removeCarta(id: string) {
@@ -167,17 +323,35 @@ export class CarteEniService {
       orderBy: [{ data: 'asc' }],
     });
 
+    // Chi aveva la carta nel giorno del rifornimento (storico assegnazioni);
+    // se la carta non ha storico si usa la situazione attuale, come prima.
+    const cartaIds = Array.from(new Set(righe.map((r) => r.cartaId).filter((c): c is string => !!c)));
+    const storico = cartaIds.length
+      ? await this.prisma.assegnazioneCartaEni.findMany({
+          where: { cartaId: { in: cartaIds }, deletedAt: null },
+          include: { padroncino: { select: { ragioneSociale: true } } },
+          orderBy: { dataInizio: 'desc' },
+        })
+      : [];
+    const titolare = (cartaId: string | null, data: Date | null) => {
+      if (!cartaId || !data) return null;
+      const g = giorno(data);
+      return storico.find((a) => a.cartaId === cartaId && giorno(a.dataInizio) <= g && (!a.dataFine || g <= giorno(a.dataFine))) ?? null;
+    };
+
     const codiciImpianto = Array.from(new Set(righe.map((r) => r.codiceImpianto).filter((c): c is string => !!c)));
     const stazioni = await this.prisma.stazioneEni.findMany({ where: { codiceImpianto: { in: codiciImpianto } } });
     const stazioniMap = new Map(stazioni.map((s) => [s.codiceImpianto, s]));
 
     return {
       mese,
-      transazioni: righe.map((r) => ({
+      transazioni: righe.map((r) => {
+        const t = titolare(r.cartaId, r.data);
+        return {
         id: r.id,
         numeroCarta: r.numeroCarta,
-        utilizzatore: r.carta?.utilizzatore ?? null,
-        padroncino: r.carta?.padroncino?.ragioneSociale ?? null,
+        utilizzatore: t ? t.utilizzatore : (r.carta?.utilizzatore ?? null),
+        padroncino: t ? (t.padroncino?.ragioneSociale ?? null) : (r.carta?.padroncino?.ragioneSociale ?? null),
         data: r.data,
         tipoTransazione: r.tipoTransazione,
         statoAutorizzativo: r.statoAutorizzativo,
@@ -193,7 +367,8 @@ export class CarteEniService {
         importo: r.importo ? Number(r.importo) : 0,
         codiceAutista: r.codiceAutista,
         numeroAutorizzazione: r.numeroAutorizzazione,
-      })),
+        };
+      }),
     };
   }
 

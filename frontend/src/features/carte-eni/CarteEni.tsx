@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef, Fragment } from 'react';
 import { carteEniApi, padronciniApi, documentiApi } from '../../lib/api';
 import CartaDocumenti from './CartaDocumenti';
+import CartaAssegnazioni from './CartaAssegnazioni';
 import type { CartaEni, TransazioneCartaEni, MeseCarteEniEntry, PrezzoGiornoEni, Padroncino, CategoriaProdottoEni, StazioneEni } from '../../lib/api';
 import Modal from '../../components/ui/Modal';
 import './CarteEni.css';
@@ -103,6 +104,7 @@ export default function CarteEni() {
   // Documenti per carta (es. modulo di consegna firmato): conteggio e finestra aperta
   const [docCarte, setDocCarte] = useState<Record<string, number>>({});
   const [docsCarta, setDocsCarta] = useState<CartaEni | null>(null);
+  const [assCarta, setAssCarta] = useState<CartaEni | null>(null);
   const onDocsChange = useCallback((n: number) => {
     setDocCarte((prev) => (docsCarta ? { ...prev, [docsCarta.id]: n } : prev));
   }, [docsCarta]);
@@ -766,8 +768,9 @@ export default function CarteEni() {
                   <thead><tr>
                     <Th k="n" sort={carteSort.sort} onSort={carteSort.toggle}>N° carta</Th>
                     <Th k="u" sort={carteSort.sort} onSort={carteSort.toggle}>Utilizzatore</Th>
-                    <Th k="p" sort={carteSort.sort} onSort={carteSort.toggle}>Padroncino (opzionale)</Th>
-                    <Th k="tg" sort={carteSort.sort} onSort={carteSort.toggle}>Targa abituale</Th>
+                    <Th k="p" sort={carteSort.sort} onSort={carteSort.toggle}>Padroncino</Th>
+                    <Th k="tg" sort={carteSort.sort} onSort={carteSort.toggle}>Targa</Th>
+                    <Th>PIN</Th>
                     <Th k="tx" sort={carteSort.sort} onSort={carteSort.toggle} right>Transazioni</Th>
                     <Th k="a" sort={carteSort.sort} onSort={carteSort.toggle}>Stato</Th>
                     <Th k="doc" sort={carteSort.sort} onSort={carteSort.toggle}>Documenti</Th>
@@ -777,16 +780,15 @@ export default function CarteEni() {
                     {carteSort.sorted.map((c) => (
                       <tr key={c.id} style={{ opacity: savingCarta === c.id ? 0.6 : 1 }}>
                         <td className="ds-mono">{c.numeroCarta}</td>
-                        <td><input className="ds-input ce2-cell" defaultValue={c.utilizzatore ?? ''} placeholder="Nome utilizzatore"
-                          onBlur={(e) => { if (e.target.value !== (c.utilizzatore ?? '')) aggiornaCartaField(c.id, 'utilizzatore', e.target.value); }} /></td>
                         <td>
-                          <select className="ds-input ce2-cell" value={c.padroncinoId ?? ''} onChange={(e) => aggiornaCartaField(c.id, 'padroncinoId', e.target.value)}>
-                            <option value="">Nessun padroncino</option>
-                            {padroncini.map((p) => <option key={p.id} value={p.id}>{p.ragioneSociale}</option>)}
-                          </select>
+                          <button type="button" className="ce2-holder" onClick={() => setAssCarta(c)} title="Storico assegnazioni · consegna o restituzione">
+                            {c.utilizzatore ? <span className="ce2-holder-n">{c.utilizzatore}</span> : <span className="ce2-holder-free">{c.padroncino || c.targaAbituale ? 'Senza nome' : 'Libera · consegna'}</span>}
+                            <Icon name="swap" size={12} />
+                          </button>
                         </td>
-                        <td><input className="ds-input ce2-cell ds-mono" style={{ maxWidth: 120 }} defaultValue={c.targaAbituale ?? ''} placeholder="Targa"
-                          onBlur={(e) => { if (e.target.value !== (c.targaAbituale ?? '')) aggiornaCartaField(c.id, 'targaAbituale', e.target.value.toUpperCase()); }} /></td>
+                        <td className="ce2-ell">{c.padroncino?.ragioneSociale ?? <span style={{ color: '#A1A1AA' }}>—</span>}</td>
+                        <td className="ds-mono">{c.targaAbituale ?? <span style={{ color: '#A1A1AA' }}>—</span>}</td>
+                        <td><PinCell carta={c} onSaved={(pin) => setCarte(prev => prev.map(x => x.id === c.id ? { ...x, pin } : x))} /></td>
                         <td className="r">{c._count?.transazioni ?? 0}</td>
                         <td>
                           <button type="button" className={`ce2-toggle${c.attiva ? ' is-on' : ''}`} onClick={() => toggleAttiva(c)} title="Clic per cambiare">
@@ -842,6 +844,7 @@ export default function CarteEni() {
         )}
       </>)}
 
+      {assCarta && <CartaAssegnazioni carta={assCarta} padroncini={padroncini} onClose={() => setAssCarta(null)} onChange={caricaCarte} />}
       {docsCarta && <CartaDocumenti carta={docsCarta} onClose={() => setDocsCarta(null)} onChange={onDocsChange} />}
       <NuovaCartaModal
         open={showNuovaCarta}
@@ -862,12 +865,13 @@ function NuovaCartaModal({
   open, onClose, padroncini, onSave,
 }: {
   open: boolean; onClose: () => void; padroncini: Padroncino[];
-  onSave: (data: { numeroCarta: string; utilizzatore?: string; padroncinoId?: string; targaAbituale?: string }) => Promise<void>;
+  onSave: (data: { numeroCarta: string; utilizzatore?: string; padroncinoId?: string; targaAbituale?: string; pin?: string }) => Promise<void>;
 }) {
   const [numeroCarta, setNumeroCarta] = useState('');
   const [utilizzatore, setUtilizzatore] = useState('');
   const [padroncinoId, setPadroncinoId] = useState('');
   const [targaAbituale, setTargaAbituale] = useState('');
+  const [pin, setPin] = useState('');
   const [saving, setSaving] = useState(false);
 
   const handleSave = async () => {
@@ -879,8 +883,9 @@ function NuovaCartaModal({
         utilizzatore: utilizzatore || undefined,
         padroncinoId: padroncinoId || undefined,
         targaAbituale: targaAbituale || undefined,
+        pin: pin.trim() || undefined,
       });
-      setNumeroCarta(''); setUtilizzatore(''); setPadroncinoId(''); setTargaAbituale('');
+      setNumeroCarta(''); setUtilizzatore(''); setPadroncinoId(''); setTargaAbituale(''); setPin('');
       onClose();
     } catch (e: any) { alert('Errore: ' + e.message); }
     finally { setSaving(false); }
@@ -907,6 +912,10 @@ function NuovaCartaModal({
         <div className="ce-field">
           <label>Targa abituale</label>
           <input className="ce-input ce-mono" value={targaAbituale} onChange={e => setTargaAbituale(e.target.value.toUpperCase())} placeholder="es. GL905JT" />
+        </div>
+        <div className="ce-field">
+          <label>PIN</label>
+          <input className="ce-input ce-mono" value={pin} onChange={e => setPin(e.target.value)} placeholder="es. 1234" autoComplete="off" inputMode="numeric" />
         </div>
         <div className="ce-modal-actions">
           <button className="btn-outline" onClick={onClose}>Annulla</button>
@@ -977,5 +986,42 @@ function NuovaStazioneModal({
         </div>
       </div>
     </Modal>
+  );
+}
+
+// ─── PIN della carta: nascosto, si mostra con l'occhio, si modifica con la matita ───
+function PinCell({ carta, onSaved }: { carta: CartaEni; onSaved: (pin: string | null) => void }) {
+  const [vedi, setVedi] = useState(false);
+  const [edit, setEdit] = useState(false);
+  const [val, setVal] = useState('');
+  const [saving, setSaving] = useState(false);
+  const salva = async () => {
+    setSaving(true);
+    try {
+      const u = await carteEniApi.updateCarta(carta.id, { pin: val.trim() });
+      onSaved(u.pin ?? null);
+      setEdit(false); setVedi(true);
+    } catch (e: any) { alert('Errore salvataggio PIN: ' + e.message); }
+    finally { setSaving(false); }
+  };
+  if (edit) {
+    return (
+      <span className="ce2-pin">
+        <input className="ds-input ce2-cell ds-mono" style={{ width: 90 }} value={val} autoFocus autoComplete="off" inputMode="numeric" placeholder="PIN"
+          onChange={(e) => setVal(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') salva(); if (e.key === 'Escape') setEdit(false); }} disabled={saving} />
+        <IconButton icon="tick" label="Salva PIN" onClick={salva} />
+        <IconButton icon="close" label="Annulla" onClick={() => setEdit(false)} />
+      </span>
+    );
+  }
+  return (
+    <span className="ce2-pin">
+      {carta.pin
+        ? <span className="ds-mono ce2-pin-v">{vedi ? carta.pin : '••••'}</span>
+        : <span style={{ color: '#A1A1AA' }}>—</span>}
+      {carta.pin && <IconButton icon={vedi ? 'eyeOff' : 'eye'} label={vedi ? 'Nascondi PIN' : 'Mostra PIN'} onClick={() => setVedi((v) => !v)} />}
+      <IconButton icon="edit" label={carta.pin ? 'Modifica PIN' : 'Inserisci PIN'} onClick={() => { setVal(carta.pin ?? ''); setEdit(true); }} />
+    </span>
   );
 }
