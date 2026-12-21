@@ -327,13 +327,27 @@ export default function CarteEni() {
     catch (e: any) { alert('Errore eliminazione: ' + e.message); }
   };
 
+  // Filtro carte: attive (default) · dismesse · tutte
+  const [filtroCarte, setFiltroCarte] = useState<'attive' | 'dismesse' | 'tutte'>('attive');
+  const nDismesse = carte.filter(c => !!c.dismessaIl).length;
+  const [dismettiCarta, setDismettiCarta] = useState<CartaEni | null>(null);
+  const riattivaCarta = async (c: CartaEni) => {
+    if (!window.confirm(`Riattivare la carta ${c.numeroCarta}?\n\nTorna tra le attive, libera: per darla a qualcuno usa poi "Consegna".`)) return;
+    try { await carteEniApi.riattiva(c.id); await caricaCarte(); }
+    catch (e: any) { alert('Errore: ' + e.message); }
+  };
+
   const carteFiltrate = useMemo(() => carte.filter(c => {
+    if (filtroCarte === 'attive' && c.dismessaIl) return false;
+    if (filtroCarte === 'dismesse' && !c.dismessaIl) return false;
     if (!search) return true;
     const q = search.toLowerCase();
     return c.numeroCarta.toLowerCase().includes(q) ||
       (c.utilizzatore ?? '').toLowerCase().includes(q) ||
-      (c.padroncino?.ragioneSociale ?? '').toLowerCase().includes(q);
-  }), [carte, search]);
+      (c.padroncino?.ragioneSociale ?? '').toLowerCase().includes(q) ||
+      (c.targaAbituale ?? '').toLowerCase().includes(q) ||
+      (c.motivoDismissione ?? '').toLowerCase().includes(q);
+  }), [carte, search, filtroCarte]);
 
   // ── anagrafica stazioni: edit inline ──
   const [savingStazione, setSavingStazione] = useState<string | null>(null);
@@ -645,10 +659,18 @@ export default function CarteEni() {
                 items={[
                   { value: 'riepilogo', label: 'Riepilogo per carta', count: riepilogo.length },
                   { value: 'transazioni', label: 'Transazioni', count: transazioni.length },
-                  { value: 'carte', label: 'Carte', count: carte.length },
+                  { value: 'carte', label: 'Carte', count: carte.length - nDismesse },
                   { value: 'stazioni', label: 'Stazioni', count: stazioni.length },
                 ]} />
               <div className="ds-actions">
+                {vista === 'carte' && (
+                  <SegTabs<'attive' | 'dismesse' | 'tutte'> value={filtroCarte} onChange={setFiltroCarte} label="Filtro carte"
+                    items={[
+                      { value: 'attive', label: 'Attive', count: carte.length - nDismesse },
+                      { value: 'dismesse', label: 'Dismesse', count: nDismesse },
+                      { value: 'tutte', label: 'Tutte', count: carte.length },
+                    ]} />
+                )}
                 <SearchBox value={search} onChange={setSearch} placeholder={vista === 'stazioni' ? 'Cerca impianto, località…' : 'Cerca carta, utilizzatore, targa…'} width={280} />
                 {vista === 'carte' && <Button size="sm" icon="plus" variant="primary" onClick={() => setShowNuovaCarta(true)}>Nuova carta</Button>}
                 {vista === 'stazioni' && <Button size="sm" icon="plus" variant="primary" onClick={() => setShowNuovaStazione(true)}>Nuova stazione</Button>}
@@ -780,7 +802,7 @@ export default function CarteEni() {
                   </tr></thead>
                   <tbody>
                     {carteSort.sorted.map((c) => (
-                      <tr key={c.id} style={{ opacity: savingCarta === c.id ? 0.6 : 1 }}>
+                      <tr key={c.id} className={c.dismessaIl ? 'ce2-row-dism' : undefined} style={{ opacity: savingCarta === c.id ? 0.6 : 1 }}>
                         <td className="ds-mono">{c.numeroCarta}</td>
                         <td>
                           <button type="button" className="ce2-holder" onClick={() => apriAss(c)} title="Storico assegnazioni · consegna o restituzione">
@@ -803,9 +825,22 @@ export default function CarteEni() {
                         <td><PinCell carta={c} onSaved={(pin) => setCarte(prev => prev.map(x => x.id === c.id ? { ...x, pin } : x))} /></td>
                         <td className="r">{c._count?.transazioni ?? 0}</td>
                         <td>
-                          <button type="button" className={`ce2-toggle${c.attiva ? ' is-on' : ''}`} onClick={() => toggleAttiva(c)} title="Clic per cambiare">
-                            <i />{c.attiva ? 'Attiva' : 'Disattivata'}
-                          </button>
+                          {c.dismessaIl ? (
+                            <span className="ce2-dism">
+                              <span className="ce2-dism-chip" title={c.motivoDismissione ? `Motivo: ${c.motivoDismissione}` : 'Carta dismessa'}>
+                                Dismessa il {new Date(c.dismessaIl).toLocaleDateString('it-IT', { timeZone: 'UTC' })}
+                              </span>
+                              {c.motivoDismissione && <span className="ce2-dism-mot" title={c.motivoDismissione}>{c.motivoDismissione}</span>}
+                              <button type="button" className="ce2-dism-btn" onClick={() => riattivaCarta(c)}>Riattiva</button>
+                            </span>
+                          ) : (
+                            <span className="ce2-dism">
+                              <button type="button" className={`ce2-toggle${c.attiva ? ' is-on' : ''}`} onClick={() => toggleAttiva(c)} title="Clic per cambiare">
+                                <i />{c.attiva ? 'Attiva' : 'Disattivata'}
+                              </button>
+                              <button type="button" className="ce2-dism-btn" onClick={() => setDismettiCarta(c)} title="Carta fuori uso (es. fine noleggio del mezzo): resta con lo storico ma esce dalla lista">Dismetti</button>
+                            </span>
+                          )}
                         </td>
                         <td>
                           <button type="button" className={`ce2-docbtn${docCarte[c.id] ? ' has-docs' : ''}`} onClick={() => setDocsCarta(c)}
@@ -849,13 +884,14 @@ export default function CarteEni() {
             <div className="pl2-foot">
               {vista === 'riepilogo' ? `Mostrate ${riepFiltr.length} di ${riepilogo.length} carte con movimenti in ${meseLabel.toLowerCase()} · clic su una carta per le sue transazioni`
                 : vista === 'transazioni' ? `Mostrate ${txFiltr.length} di ${transazioni.length} transazioni · il prezzo viene dal listino del giorno`
-                : vista === 'carte' ? `${carteFiltrate.length} di ${carte.length} carte · i campi si salvano quando esci dalla casella`
+                : vista === 'carte' ? `${carteFiltrate.length} ${carteFiltrate.length === 1 ? 'carta mostrata' : 'carte mostrate'} · ${carte.length - nDismesse} ${carte.length - nDismesse === 1 ? 'attiva' : 'attive'} · ${nDismesse} ${nDismesse === 1 ? 'dismessa' : 'dismesse'}`
                 : `${stazFiltr.length} di ${stazioni.length} stazioni · la tariffa decide quali rifornimenti sono agevolati`}
             </div>
           </Card>
         )}
       </>)}
 
+      {dismettiCarta && <DismettiCartaModal carta={dismettiCarta} onClose={() => setDismettiCarta(null)} onDone={async () => { setDismettiCarta(null); await caricaCarte(); }} />}
       {assCarta && <CartaAssegnazioni carta={assCarta} apriModifica={assModifica} padroncini={padroncini} onClose={() => setAssCarta(null)} onChange={caricaCarte} />}
       {docsCarta && <CartaDocumenti carta={docsCarta} onClose={() => setDocsCarta(null)} onChange={onDocsChange} />}
       <NuovaCartaModal
@@ -1035,5 +1071,45 @@ function PinCell({ carta, onSaved }: { carta: CartaEni; onSaved: (pin: string | 
       {carta.pin && <IconButton icon={vedi ? 'eyeOff' : 'eye'} label={vedi ? 'Nascondi PIN' : 'Mostra PIN'} onClick={() => setVedi((v) => !v)} />}
       <IconButton icon="edit" label={carta.pin ? 'Modifica PIN' : 'Inserisci PIN'} onClick={() => { setVal(carta.pin ?? ''); setEdit(true); }} />
     </span>
+  );
+}
+
+// ─── Dismissione carta: data e motivo (es. fine noleggio del mezzo) ───
+function DismettiCartaModal({ carta, onClose, onDone }: { carta: CartaEni; onClose: () => void; onDone: () => void }) {
+  const [data, setData] = useState(new Date().toISOString().slice(0, 10));
+  const [motivo, setMotivo] = useState(carta.targaAbituale ? `Fine noleggio mezzo ${carta.targaAbituale}` : '');
+  const [saving, setSaving] = useState(false);
+  const [errore, setErrore] = useState('');
+  const conferma = async () => {
+    if (!data) { setErrore('Indica la data'); return; }
+    setSaving(true); setErrore('');
+    try { await carteEniApi.dismetti(carta.id, data, motivo.trim() || undefined); onDone(); }
+    catch (e: any) { setErrore(e?.message ?? 'Operazione non riuscita'); }
+    finally { setSaving(false); }
+  };
+  return (
+    <Modal open onClose={onClose} width={520} title={`Dismetti carta ${carta.numeroCarta}`}
+      subtitle="Esce dalla lista delle attive ma resta nel gestionale con transazioni, documenti e storico">
+      <div className="cea-wrap">
+        {(carta.utilizzatore || carta.padroncino) && (
+          <div className="cea-muted">
+            L'assegnazione in corso ({[carta.utilizzatore, carta.padroncino?.ragioneSociale, carta.targaAbituale].filter(Boolean).join(' · ')}) si chiude alla data di dismissione.
+          </div>
+        )}
+        <div className="cea-form">
+          <label className="ds-field"><span>Dismessa il</span>
+            <input className="ds-input" type="date" value={data} onChange={(e) => setData(e.target.value)} />
+          </label>
+          <label className="ds-field cea-full"><span>Motivo</span>
+            <input className="ds-input" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Es. fine noleggio mezzo GV723ZR" />
+          </label>
+        </div>
+        {errore && <div className="cea-err">{errore}</div>}
+        <div className="cea-actions">
+          <Button onClick={onClose} disabled={saving}>Annulla</Button>
+          <Button variant="primary" onClick={conferma} disabled={saving}>{saving ? 'Salvataggio…' : 'Dismetti carta'}</Button>
+        </div>
+      </div>
+    </Modal>
   );
 }

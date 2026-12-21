@@ -201,6 +201,7 @@ export class CarteEniService {
   async assegna(cartaId: string, dto: AssegnaCartaEniDto, userId: string) {
     const carta = await this.prisma.cartaEni.findFirst({ where: { id: cartaId, deletedAt: null } });
     if (!carta) throw new NotFoundException('Carta non trovata');
+    if (carta.dismessaIl) throw new BadRequestException('La carta è dismessa: riattivala prima di consegnarla');
     if (!dto.utilizzatore?.trim() && !dto.padroncinoId && !dto.targa?.trim()) {
       throw new BadRequestException('Indica almeno utilizzatore, padroncino o targa');
     }
@@ -274,6 +275,45 @@ export class CarteEniService {
         : { utilizzatore: null, padroncinoId: null, targaAbituale: null },
     });
     await this.audit.log({ userId, entityType: 'assegnazione_carta_eni', entityId: id, azione: 'UPDATE', dataPrima: prima as any, dataDopo: dopo as any });
+    return dopo;
+  }
+
+  /** Dismette la carta: chiude l'assegnazione in corso alla data e la toglie dalle attive.
+   *  Utilizzatore, padroncino e targa restano visibili come "ultimo utilizzatore". */
+  async dismetti(cartaId: string, data: string, motivo: string | undefined, userId: string) {
+    const carta = await this.prisma.cartaEni.findFirst({ where: { id: cartaId, deletedAt: null } });
+    if (!carta) throw new NotFoundException('Carta non trovata');
+    if (carta.dismessaIl) throw new BadRequestException('La carta è già dismessa');
+    const quando = new Date(data);
+    if (isNaN(quando.getTime())) throw new BadRequestException('Data non valida');
+    const att = await this.assegnazioneInCorso(cartaId);
+    if (att) {
+      if (giorno(quando) < giorno(att.dataInizio)) {
+        throw new BadRequestException(`La data di dismissione non può essere prima dell'inizio dell'assegnazione in corso (${att.dataInizio.toLocaleDateString('it-IT')})`);
+      }
+      await this.prisma.assegnazioneCartaEni.update({ where: { id: att.id }, data: { dataFine: quando } });
+    }
+    const dopo = await this.prisma.cartaEni.update({
+      where: { id: cartaId },
+      data: { dismessaIl: quando, motivoDismissione: motivo?.trim() || null, attiva: false },
+    });
+    await this.audit.log({ userId, entityType: 'carta_eni', entityId: cartaId, azione: 'UPDATE', dataPrima: senzaPin(carta), dataDopo: senzaPin(dopo) });
+    return dopo;
+  }
+
+  /** Riattiva una carta dismessa (torna libera: per darla a qualcuno si usa "Consegna"). */
+  async riattiva(cartaId: string, userId: string) {
+    const carta = await this.prisma.cartaEni.findFirst({ where: { id: cartaId, deletedAt: null } });
+    if (!carta) throw new NotFoundException('Carta non trovata');
+    const att = await this.assegnazioneInCorso(cartaId);
+    const dopo = await this.prisma.cartaEni.update({
+      where: { id: cartaId },
+      data: {
+        dismessaIl: null, motivoDismissione: null, attiva: true,
+        ...(att ? {} : { utilizzatore: null, padroncinoId: null, targaAbituale: null }),
+      },
+    });
+    await this.audit.log({ userId, entityType: 'carta_eni', entityId: cartaId, azione: 'UPDATE', dataPrima: senzaPin(carta), dataDopo: senzaPin(dopo) });
     return dopo;
   }
 

@@ -62,3 +62,9 @@ export class UpdateAssegnazioneCartaEniDto {
 export class RestituisciCartaEniDto {
   @IsDateString() data: string;
 }
+
+/** Dismissione della carta (es. fine noleggio del mezzo) */
+export class DismettiCartaEniDto {
+  @IsDateString() data: string;
+  @IsString() @IsOptional() motivo?: string;
+}

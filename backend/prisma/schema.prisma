@@ -539,6 +539,9 @@ model CartaEni {
   /// PIN della carta (visibile solo a chi ha accesso alla sezione Carte ENI)
   pin           String?
   attiva        Boolean               @default(true)
+  /// Carta dismessa (es. fine noleggio del mezzo): resta con lo storico ma esce dalla lista delle attive
+  dismessaIl        DateTime?         @map("dismessa_il")
+  motivoDismissione String?           @map("motivo_dismissione")
   note          String?
   createdAt     DateTime              @default(now()) @map("created_at")
   updatedAt     DateTime              @updatedAt @map("updated_at")

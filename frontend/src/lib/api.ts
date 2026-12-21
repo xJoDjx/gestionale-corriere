@@ -1113,6 +1113,9 @@ export interface CartaEni {
   /** PIN della carta */
   pin?: string | null;
   attiva: boolean;
+  /** Data di dismissione (carta fuori uso, resta con lo storico) */
+  dismessaIl?: string | null;
+  motivoDismissione?: string | null;
   note: string | null;
   _count?: { transazioni: number };
 }
@@ -1198,6 +1201,8 @@ export const carteEniApi = {
   listAssegnazioni: (cartaId: string) => api.get<AssegnazioneCartaEni[]>(`/carte-eni/carte/${cartaId}/assegnazioni`),
   assegna: (cartaId: string, data: { utilizzatore?: string; padroncinoId?: string; targa?: string; dataInizio: string; note?: string }) =>
     api.post<AssegnazioneCartaEni>(`/carte-eni/carte/${cartaId}/assegnazioni`, data),
+  dismetti: (cartaId: string, data: string, motivo?: string) => api.post<CartaEni>(`/carte-eni/carte/${cartaId}/dismetti`, { data, motivo }),
+  riattiva: (cartaId: string) => api.post<CartaEni>(`/carte-eni/carte/${cartaId}/riattiva`, {}),
   restituisci: (cartaId: string, data: string) => api.post<AssegnazioneCartaEni>(`/carte-eni/carte/${cartaId}/restituisci`, { data }),
   aggiornaAssegnazione: (id: string, data: { utilizzatore?: string; padroncinoId?: string; targa?: string; note?: string; dataInizio?: string; dataFine?: string | null }) =>
     api.put<AssegnazioneCartaEni>(`/carte-eni/carte/assegnazioni/${id}`, data),
