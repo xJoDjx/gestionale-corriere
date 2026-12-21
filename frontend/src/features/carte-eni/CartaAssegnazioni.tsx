@@ -13,8 +13,10 @@ const fmt = (d?: string | null) => (d ? new Date(d).toLocaleDateString('it-IT', 
 interface Pad { id: string; ragioneSociale: string }
 type Form = { utilizzatore: string; padroncinoId: string; targa: string; dataInizio: string; dataFine: string; note: string };
 
-export default function CartaAssegnazioni({ carta, padroncini, onClose, onChange }: {
+export default function CartaAssegnazioni({ carta, padroncini, onClose, onChange, apriModifica: apriSubito = false }: {
   carta: CartaEni; padroncini: Pad[]; onClose: () => void; onChange: () => void;
+  /** Apre subito la modifica dell'assegnazione in corso (es. clic su targa o padroncino in tabella) */
+  apriModifica?: boolean;
 }) {
   const [righe, setRighe] = useState<AssegnazioneCartaEni[]>([]);
   const [loading, setLoading] = useState(true);
@@ -31,6 +33,15 @@ export default function CartaAssegnazioni({ carta, padroncini, onClose, onChange
     finally { setLoading(false); }
   }, [carta.id]);
   useEffect(() => { carica(); }, [carica]);
+  // Clic su targa/padroncino in tabella: apre direttamente la modifica di chi ha la carta adesso
+  const [aperturaFatta, setAperturaFatta] = useState(false);
+  useEffect(() => {
+    if (!apriSubito || aperturaFatta || loading) return;
+    setAperturaFatta(true);
+    const att = righe.find((r) => !r.dataFine);
+    if (att) apriModifica(att); else apriConsegna();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [apriSubito, aperturaFatta, loading, righe]);
 
   const inCorso = righe.find((r) => !r.dataFine) ?? null;
   const set = (k: keyof Form) => (e: { target: { value: string } }) => setF((p) => ({ ...p, [k]: k === 'targa' ? e.target.value.toUpperCase() : e.target.value }));
@@ -159,7 +170,8 @@ export default function CartaAssegnazioni({ carta, padroncini, onClose, onChange
                   <li key={r.id} className={r.dataFine ? '' : 'is-now'}>
                     {inModifica ? (
                       <div className="cea-box" style={{ margin: 0 }}>
-                        <div className="cea-box-t">Correggi questa assegnazione (nome scritto male, date sbagliate…)</div>
+                        <div className="cea-box-t">{r.dataFine ? 'Correggi questa assegnazione' : 'Modifica chi ha la carta adesso'} · targa, padroncino, nome o date, senza creare una nuova assegnazione</div>
+                        {!r.dataFine && <div className="cea-muted">Se la carta è passata a un'altra persona da una certa data, usa invece «Consegna a un altro»: così resta lo storico.</div>}
                         {campi(true)}
                         <div className="cea-actions">
                           <Button onClick={() => setModo('nessuno')} disabled={saving}>Annulla</Button>

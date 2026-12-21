@@ -105,6 +105,8 @@ export default function CarteEni() {
   const [docCarte, setDocCarte] = useState<Record<string, number>>({});
   const [docsCarta, setDocsCarta] = useState<CartaEni | null>(null);
   const [assCarta, setAssCarta] = useState<CartaEni | null>(null);
+  const [assModifica, setAssModifica] = useState(false);
+  const apriAss = (c: CartaEni, modifica = false) => { setAssModifica(modifica); setAssCarta(c); };
   const onDocsChange = useCallback((n: number) => {
     setDocCarte((prev) => (docsCarta ? { ...prev, [docsCarta.id]: n } : prev));
   }, [docsCarta]);
@@ -781,13 +783,23 @@ export default function CarteEni() {
                       <tr key={c.id} style={{ opacity: savingCarta === c.id ? 0.6 : 1 }}>
                         <td className="ds-mono">{c.numeroCarta}</td>
                         <td>
-                          <button type="button" className="ce2-holder" onClick={() => setAssCarta(c)} title="Storico assegnazioni · consegna o restituzione">
+                          <button type="button" className="ce2-holder" onClick={() => apriAss(c)} title="Storico assegnazioni · consegna o restituzione">
                             {c.utilizzatore ? <span className="ce2-holder-n">{c.utilizzatore}</span> : <span className="ce2-holder-free">{c.padroncino || c.targaAbituale ? 'Senza nome' : 'Libera · consegna'}</span>}
                             <Icon name="swap" size={12} />
                           </button>
                         </td>
-                        <td className="ce2-ell">{c.padroncino?.ragioneSociale ?? <span style={{ color: '#A1A1AA' }}>—</span>}</td>
-                        <td className="ds-mono">{c.targaAbituale ?? <span style={{ color: '#A1A1AA' }}>—</span>}</td>
+                        <td>
+                          <button type="button" className="ce2-holder" onClick={() => apriAss(c, true)} title="Modifica padroncino">
+                            {c.padroncino ? <span className="ce2-holder-n" style={{ fontWeight: 400 }}>{c.padroncino.ragioneSociale}</span> : <span style={{ color: '#A1A1AA' }}>—</span>}
+                            <Icon name="edit" size={12} />
+                          </button>
+                        </td>
+                        <td>
+                          <button type="button" className="ce2-holder" onClick={() => apriAss(c, true)} title="Modifica targa">
+                            {c.targaAbituale ? <span className="ds-mono">{c.targaAbituale}</span> : <span style={{ color: '#A1A1AA' }}>—</span>}
+                            <Icon name="edit" size={12} />
+                          </button>
+                        </td>
                         <td><PinCell carta={c} onSaved={(pin) => setCarte(prev => prev.map(x => x.id === c.id ? { ...x, pin } : x))} /></td>
                         <td className="r">{c._count?.transazioni ?? 0}</td>
                         <td>
@@ -844,7 +856,7 @@ export default function CarteEni() {
         )}
       </>)}
 
-      {assCarta && <CartaAssegnazioni carta={assCarta} padroncini={padroncini} onClose={() => setAssCarta(null)} onChange={caricaCarte} />}
+      {assCarta && <CartaAssegnazioni carta={assCarta} apriModifica={assModifica} padroncini={padroncini} onClose={() => setAssCarta(null)} onChange={caricaCarte} />}
       {docsCarta && <CartaDocumenti carta={docsCarta} onClose={() => setDocsCarta(null)} onChange={onDocsChange} />}
       <NuovaCartaModal
         open={showNuovaCarta}
