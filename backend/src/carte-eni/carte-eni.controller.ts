@@ -5,7 +5,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { CarteEniService } from './carte-eni.service';
-import { CreateCartaEniDto, UpdateCartaEniDto, AggiornaPrezzoGiornoDto, UpdateStazioneEniDto, CreateStazioneEniDto, AssegnaCartaEniDto, UpdateAssegnazioneCartaEniDto, RestituisciCartaEniDto } from './carte-eni.dto';
+import { CreateCartaEniDto, UpdateCartaEniDto, AggiornaPrezzoGiornoDto, UpdateStazioneEniDto, CreateStazioneEniDto, AssegnaCartaEniDto, UpdateAssegnazioneCartaEniDto, RestituisciCartaEniDto, DismettiCartaEniDto } from './carte-eni.dto';
 
 @Controller('carte-eni')
 export class CarteEniController {
@@ -41,6 +41,16 @@ export class CarteEniController {
   @Post('carte/:id/restituisci')
   restituisci(@Param('id') id: string, @Body() dto: RestituisciCartaEniDto, @Req() req: any) {
     return this.service.restituisci(id, dto.data, req.user.id);
+  }
+
+  @Post('carte/:id/dismetti')
+  dismetti(@Param('id') id: string, @Body() dto: DismettiCartaEniDto, @Req() req: any) {
+    return this.service.dismetti(id, dto.data, dto.motivo, req.user.id);
+  }
+
+  @Post('carte/:id/riattiva')
+  riattiva(@Param('id') id: string, @Req() req: any) {
+    return this.service.riattiva(id, req.user.id);
   }
 
   @Put('carte/assegnazioni/:assegnazioneId')

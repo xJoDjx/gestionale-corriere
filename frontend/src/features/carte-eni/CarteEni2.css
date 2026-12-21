@@ -80,3 +80,12 @@
 .cea-list li.is-now .cea-dot { background: #16A34A; }
 .cea-main { flex: 1 1 auto; min-width: 0; font-size: 13.5px; }
 @media (max-width: 640px) { .cea-form { grid-template-columns: 1fr; } }
+
+/* Carte dismesse */
+.ce2-dism { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.ce2-dism-btn { border: 0; background: none; padding: 2px 4px; font: inherit; font-size: 12px; color: #71717A; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.ce2-dism-btn:hover { color: #3D63F0; }
+.ce2-dism-chip { display: inline-block; padding: 2px 8px; border-radius: 999px; background: #F4F4F5; border: 1px solid #E4E4E7; color: #52525B; font-size: 12px; font-weight: 500; }
+.ce2-dism-mot { max-width: 130px; overflow: hidden; text-overflow: ellipsis; color: #71717A; font-size: 12px; }
+.ce2-row-dism td { background: #FAFAFA; color: #71717A; }
+.ce2-row-dism .ds-mono, .ce2-row-dism .ce2-holder-n { color: #71717A; }
