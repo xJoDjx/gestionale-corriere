@@ -412,6 +412,128 @@ export class AccontiService {
     };
   }
 
+  // ─── Import con anteprima (nessuna scrittura) + conferma ─────────────────
+  /** Padroncino a cui era assegnato il codice autista in quella data (stessa logica dell'elenco acconti). */
+  private async padroncinoAllaData(codiceAutistaId: string, data: Date) {
+    const ass = await this.prisma.assegnazioneCodiceAutista.findFirst({
+      where: {
+        codiceAutistaId, deletedAt: null, dataInizio: { lte: data },
+        OR: [{ dataFine: null }, { dataFine: { gte: data } }],
+      },
+      orderBy: { dataInizio: 'desc' },
+      include: { padroncino: { select: { id: true, ragioneSociale: true } } },
+    });
+    return ass?.padroncino ?? null;
+  }
+
+  /** Codice autista + padroncino alla data, per l'anteprima (anche dopo una modifica della riga). */
+  async risolviCodice(codice: string, data?: string) {
+    const c = String(codice ?? '').trim().toUpperCase();
+    if (!c) return { found: false, codice: c, autista: null, padroncino: null };
+    const ca = await this.prisma.codiceAutista.findFirst({ where: { codice: c, deletedAt: null } });
+    if (!ca) return { found: false, codice: c, autista: null, padroncino: null };
+    const d = data && !isNaN(new Date(data).getTime()) ? new Date(data) : new Date();
+    return {
+      found: true, codice: ca.codice,
+      autista: [ca.nome, ca.cognome].filter(Boolean).join(' ') || null,
+      padroncino: await this.padroncinoAllaData(ca.id, d),
+    };
+  }
+
+  async anteprimaImport(file: Express.Multer.File) {
+    if (!file) throw new BadRequestException('File mancante');
+    const wb = XLSX.read(file.buffer, { type: 'buffer', cellDates: true });
+    const sheet = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json<any[]>(sheet, { header: 1, defval: '', raw: true });
+
+    const norm = (v: any) => String(v ?? '').toUpperCase().replace(/[^A-Z]/g, '');
+    // Colonne per nome (Data, Descrizione, Entrate, Uscite, Note), altrimenti A, B, C, D, E
+    const hi = rows.findIndex((r) => (r ?? []).some((c: any) => norm(c) === 'DATA'));
+    const h = hi >= 0 ? rows[hi].map(norm) : [];
+    const col = (nomi: string[], def: number) => { const i = h.findIndex((x: string) => nomi.some((n) => x.startsWith(n))); return i >= 0 ? i : def; };
+    const cData = col(['DATA'], 0), cDesc = col(['DESCRIZ', 'CAUSALE'], 1), cEnt = col(['ENTRAT'], 2), cUsc = col(['USCIT', 'IMPORTO'], 3), cNote = col(['NOTE', 'NOTA'], 4);
+
+    const toNum = (v: any): number => {
+      if (v == null || v === '') return NaN;
+      if (typeof v === 'number') return v;
+      const n = Number(String(v).replace(/\s|€/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
+      return isNaN(n) ? NaN : n;
+    };
+    const toIso = (v: any): string | null => {
+      if (v == null || v === '') return null;
+      if (v instanceof Date && !isNaN(v.getTime())) {
+        // cellDates: data locale a mezzanotte → prendo giorno/mese/anno locali
+        return `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}`;
+      }
+      if (typeof v === 'number') return new Date(Math.round((v - 25569) * 86400000)).toISOString().slice(0, 10);
+      const m = String(v).trim().match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);
+      if (m) { const y = m[3].length === 2 ? 2000 + +m[3] : +m[3]; return `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; }
+      return null;
+    };
+
+    const righe: any[] = [];
+    for (let i = hi >= 0 ? hi + 1 : 0; i < rows.length; i++) {
+      const r = rows[i] ?? [];
+      const descr = String(r[cDesc] ?? '').trim();
+      const uscita = toNum(r[cUsc]);
+      const entrata = toNum(r[cEnt]);
+      const note = String(r[cNote] ?? '').trim();
+      if (!descr && !Number.isFinite(uscita) && !Number.isFinite(entrata)) continue; // riga vuota
+      const data = toIso(r[cData]);
+      // Codice autista: il numero nella descrizione ("PRELIEVO 5018", anche con errori come "PRELEIVO")
+      const mCod = descr.toUpperCase().match(/\b(\d{3,6}[A-Z]?)\b/);
+      const codice = mCod ? mCod[1] : '';
+      const entrataSola = Number.isFinite(entrata) && entrata > 0 && !(Number.isFinite(uscita) && uscita > 0);
+      righe.push({
+        riga: i + 1, data, descrizioneFile: descr, codice,
+        importo: Number.isFinite(uscita) && uscita > 0 ? Math.round(uscita * 100) / 100 : null,
+        entrata: Number.isFinite(entrata) && entrata > 0 ? Math.round(entrata * 100) / 100 : null,
+        note, tipoRiga: entrataSola ? 'ENTRATA' : 'PRELIEVO',
+      });
+    }
+
+    // Risolve codici, padroncino alla data e possibili doppioni (stesso codice, data e importo già presenti)
+    for (const r of righe) {
+      if (r.tipoRiga !== 'PRELIEVO' || !r.codice) { Object.assign(r, { found: false, autista: null, padroncino: null, giaPresente: false }); continue; }
+      const res = await this.risolviCodice(r.codice, r.data ?? undefined);
+      let giaPresente = false;
+      if (res.found && r.data && r.importo != null) {
+        const ca = await this.prisma.codiceAutista.findFirst({ where: { codice: res.codice, deletedAt: null }, select: { id: true } });
+        const g0 = new Date(`${r.data}T00:00:00.000Z`); const g1 = new Date(g0.getTime() + 86400000);
+        giaPresente = !!(await this.prisma.acconto.findFirst({
+          where: { codiceAutistaId: ca!.id, deletedAt: null, importo: Number(r.importo).toFixed(2), data: { gte: new Date(g0.getTime() - 43200000), lt: new Date(g1.getTime() + 43200000) } },
+          select: { id: true },
+        }));
+      }
+      Object.assign(r, { found: res.found, autista: res.autista, padroncino: res.padroncino, giaPresente });
+    }
+    // Mese di competenza proposto: il mese più frequente tra le date dei prelievi
+    const conta: Record<string, number> = {};
+    for (const r of righe) if (r.tipoRiga === 'PRELIEVO' && r.data) conta[r.data.slice(0, 7)] = (conta[r.data.slice(0, 7)] ?? 0) + 1;
+    const meseProposto = Object.entries(conta).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+    return { righe, meseProposto };
+  }
+
+  async confermaImport(body: { mese: string; righe: { data: string; codice: string; importo: number; descrizione?: string }[] }, userId: string) {
+    if (!body?.mese || !/^\d{4}-\d{2}$/.test(body.mese)) throw new BadRequestException('Mese di competenza non valido (atteso AAAA-MM)');
+    const esiti: { codice: string; importo: number; esito: 'creato' | 'errore'; errore?: string }[] = [];
+    for (const r of body.righe ?? []) {
+      try {
+        if (!r.data || isNaN(new Date(r.data).getTime())) throw new Error('data non valida');
+        if (!(Number(r.importo) > 0)) throw new Error('importo non valido');
+        const acc = await this.create({
+          codiceAutista: String(r.codice ?? ''), importo: Math.round(Number(r.importo) * 100) / 100,
+          data: r.data, descrizione: r.descrizione?.trim() || undefined, mese: body.mese,
+        } as CreateAccontoDto, userId);
+        esiti.push({ codice: r.codice, importo: Number(r.importo), esito: 'creato' });
+        void acc;
+      } catch (e: any) {
+        esiti.push({ codice: r.codice, importo: Number(r.importo), esito: 'errore', errore: e?.message ?? String(e) });
+      }
+    }
+    return { creati: esiti.filter((e) => e.esito === 'creato').length, errori: esiti.filter((e) => e.esito === 'errore').length, esiti };
+  }
+
   async remove(id: string, userId: string) {
     const existing = await this.prisma.acconto.findFirst({
       where: { id, deletedAt: null },

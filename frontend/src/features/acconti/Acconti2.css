@@ -20,3 +20,35 @@
 .acc2-chart-col { flex: 1 1 0; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 5px; }
 .acc2-chart-col > div { width: 100%; border-radius: 4px; }
 .acc2-chart-col > span { font-size: 11px; color: #6B6B73; }
+
+/* Import acconti con anteprima */
+.aim-wrap { display: flex; flex-direction: column; gap: 12px; }
+.aim-drop { display: flex; align-items: center; gap: 10px; padding: 22px; border: 1.5px dashed #C7D2FE; border-radius: 10px; background: #F8FAFF; color: #3F3F46; cursor: pointer; }
+.aim-drop:hover { border-color: #3D63F0; background: #EEF2FF; }
+.aim-drop svg { color: #3D63F0; }
+.aim-help { margin: 0; padding-left: 18px; color: #52525B; font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+.aim-err { color: #B91C1C; font-size: 13px; }
+.aim-top { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.aim-sum { display: flex; flex-wrap: wrap; gap: 8px; }
+.aim-sum span, .aim-pda span { padding: 5px 10px; border-radius: 999px; background: #F4F4F5; color: #3F3F46; font-size: 13px; }
+.aim-sum span.is-ko { background: #FEE2E2; color: #991B1B; }
+.aim-sum span.is-warn, .aim-pda span.is-warn { background: #FFF7ED; color: #9A3412; }
+.aim-pda { display: flex; flex-wrap: wrap; gap: 6px; }
+.aim-pda em { font-style: normal; color: #71717A; }
+.aim-tablewrap { max-height: 54vh; overflow: auto; border: 1px solid #E4E4E7; border-radius: 10px; }
+.aim-table { table-layout: fixed; min-width: 1120px; }
+.aim-table thead th { position: sticky; top: 0; background: #FAFAFA; z-index: 1; }
+.aim-table td { padding-top: 5px; padding-bottom: 5px; }
+.aim-table tr.is-off td { opacity: 0.5; }
+.aim-in { height: 30px; font-size: 12.5px; width: 100%; padding: 0 8px; }
+.aim-in.is-ko { border-color: #F87171; background: #FEF2F2; }
+.aim-num { text-align: right; }
+.aim-ell { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aim-muted { color: #71717A; font-size: 12.5px; }
+.aim-warn { color: #B45309; font-weight: 500; }
+.aim-st { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.aim-st.is-ok { background: #DCFCE7; color: #166534; }
+.aim-st.is-warn { background: #FFEDD5; color: #9A3412; }
+.aim-st.is-ko { background: #FEE2E2; color: #991B1B; }
+.aim-st.is-skip { background: #F4F4F5; color: #71717A; }
+.aim-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
