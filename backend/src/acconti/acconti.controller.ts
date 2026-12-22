@@ -38,6 +38,25 @@ export class AccontiController {
     return this.service.update(id, dto, req.user.id);
   }
 
+  /** Import con anteprima: legge il file e restituisce le righe con codice, autista e padroncino alla data. Non salva nulla. */
+  @Post('importa/anteprima')
+  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage() }))
+  anteprimaImport(@UploadedFile() file: Express.Multer.File) {
+    if (!file) throw new BadRequestException('File mancante');
+    return this.service.anteprimaImport(file);
+  }
+
+  /** Ricalcola autista e padroncino di una riga dell'anteprima dopo una modifica (codice o data). */
+  @Get('importa/risolvi')
+  risolvi(@Query('codice') codice: string, @Query('data') data?: string) {
+    return this.service.risolviCodice(codice, data);
+  }
+
+  @Post('importa/conferma')
+  confermaImport(@Body() body: any, @Req() req: any) {
+    return this.service.confermaImport(body, req.user.id);
+  }
+
   @Post('importa')
   @UseInterceptors(FileInterceptor('file', { storage: memoryStorage() }))
   importaExcel(

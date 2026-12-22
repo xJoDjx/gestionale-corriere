@@ -888,7 +888,28 @@ export const accontiApi = {
     api.get<Array<{ id: string; importo: number; mese: string; data: string }>>(
       `/acconti${mese ? `?mese=${mese}` : ''}`,
     ),
+  /** Import da Excel: anteprima (nessuna scrittura) */
+  importAnteprima: async (file: File): Promise<{ righe: AccontoImportRiga[]; meseProposto: string | null }> => {
+    const fd = new FormData();
+    fd.append('file', file);
+    const token = getAuthToken();
+    const res = await fetch(`${API_BASE}/acconti/importa/anteprima`, { method: 'POST', body: fd, headers: token ? { Authorization: `Bearer ${token}` } : {} });
+    if (!res.ok) { const e = await res.json().catch(() => ({ message: res.statusText })); throw new Error(e.message || 'Lettura del file non riuscita'); }
+    return res.json();
+  },
+  /** Autista e padroncino di un codice alla data (per le righe modificate in anteprima) */
+  risolvi: (codice: string, data?: string) =>
+    api.get<{ found: boolean; codice: string; autista: string | null; padroncino: { id: string; ragioneSociale: string } | null }>(
+      `/acconti/importa/risolvi?codice=${encodeURIComponent(codice)}${data ? `&data=${data}` : ''}`),
+  importConferma: (body: { mese: string; righe: { data: string; codice: string; importo: number; descrizione?: string }[] }) =>
+    api.post<{ creati: number; errori: number; esiti: { codice: string; importo: number; esito: string; errore?: string }[] }>('/acconti/importa/conferma', body),
 };
+
+export interface AccontoImportRiga {
+  riga: number; data: string | null; descrizioneFile: string; codice: string;
+  importo: number | null; entrata: number | null; note: string; tipoRiga: 'PRELIEVO' | 'ENTRATA';
+  found: boolean; autista: string | null; padroncino: { id: string; ragioneSociale: string } | null; giaPresente: boolean;
+}
 
 // ─── DOCUMENTI ──────────────────────────────────
 export interface Documento {

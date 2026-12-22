@@ -5,6 +5,7 @@ import { api } from '../../lib/api';
 import './Acconti.css';
 import '../padroncini/Padroncini2.css';
 import './Acconti2.css';
+import ImportaAccontiModal from './ImportaAccontiModal';
 import { Page, PageHeader, Card, CardHead, Kpis, Button, IconButton, SegTabs, SearchBox, Select, Th, Dot, Empty, Alert, C, useSort, fmtEur as fmtEur2, fmtNum as fmtNum2 } from '../../components/ds';
 
 interface Acconto {
@@ -106,8 +107,7 @@ export default function Acconti() {
   const debounceRef = useRef<ReturnType<typeof setTimeout>>();
 
   // Import Excel
-  const importFileRef = useRef<HTMLInputElement>(null);
-  const [importing, setImporting] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -265,57 +265,6 @@ export default function Acconti() {
     }
   };
 
-  const handleImportClick = () => {
-    const suggerito = mese || getCurrentMonth();
-    const meseScelto = window.prompt(
-      'Mese di competenza per gli acconti importati (formato YYYY-MM):',
-      suggerito,
-    );
-    if (!meseScelto) return;
-    if (!/^\d{4}-\d{2}$/.test(meseScelto.trim())) {
-      alert('Formato mese non valido. Usa YYYY-MM (es. 2026-04).');
-      return;
-    }
-    // Salva il mese scelto nell'input per passarlo al handler del file
-    importFileRef.current?.setAttribute('data-mese', meseScelto.trim());
-    importFileRef.current?.click();
-  };
-
-  const handleImportFile = async (file: File) => {
-    const meseScelto = importFileRef.current?.getAttribute('data-mese') || getCurrentMonth();
-    setImporting(true);
-    try {
-      const API_BASE = import.meta.env.VITE_API_URL || '/api';
-      const fd = new FormData();
-      fd.append('file', file);
-      fd.append('mese', meseScelto);
-      const res = await fetch(`${API_BASE}/acconti/importa`, { method: 'POST', body: fd });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ message: res.statusText }));
-        throw new Error(err.message || 'Errore import');
-      }
-      const data = await res.json() as {
-        creati: number; saltati: number; totaleRighe: number;
-        esiti: { riga: number; codice?: string; importo?: number; azione: 'creato' | 'saltato'; motivo?: string }[];
-      };
-      const saltatiDett = data.esiti
-        .filter((e) => e.azione === 'saltato')
-        .slice(0, 10)
-        .map((e) => `• Riga ${e.riga}${e.codice ? ` (${e.codice})` : ''}: ${e.motivo ?? '—'}`)
-        .join('\n');
-      let msg = `✅ Import completato (mese ${meseScelto})\n\n`
-        + `Creati: ${data.creati}\nSaltati: ${data.saltati}\nTotale righe: ${data.totaleRighe}`;
-      if (saltatiDett) msg += `\n\nDettaglio saltati (max 10):\n${saltatiDett}`;
-      alert(msg);
-      await load();
-    } catch (e: any) {
-      alert('Errore import: ' + (e.message ?? 'Errore sconosciuto'));
-    } finally {
-      setImporting(false);
-      if (importFileRef.current) importFileRef.current.value = '';
-    }
-  };
-
   const handleExport = () => {
     const meseLabel = mese ? formatMeseLabel(mese) : 'Tutti i mesi';
     const fileName = mese
@@ -432,11 +381,9 @@ export default function Acconti() {
         actions={<>
           <Select label="Mese" value={mese} onChange={setMese}
             options={[...mesiOpzioni.map((m) => ({ value: m, label: formatMeseLabel(m) })), { value: '', label: 'Tutti i mesi' }]} />
-          <input ref={importFileRef} type="file" accept=".xlsx,.xls" style={{ display: 'none' }}
-            onChange={(e) => { const f = e.target.files?.[0]; if (f) handleImportFile(f); }} />
-          <Button icon="upload" onClick={handleImportClick} disabled={importing}
-            title="Importa acconti da file Excel (col A data, col B codice, col D importo, col E descrizione)">
-            {importing ? 'Importazione…' : 'Importa Excel'}
+          <Button icon="upload" onClick={() => setImportOpen(true)}
+            title="Importa i prelievi da Excel con anteprima modificabile (Data, Descrizione, Entrate, Uscite, Note)">
+            Importa Excel
           </Button>
           <Button icon="download" onClick={handleExport} disabled={filtered.length === 0}
             title={mese ? `Esporta report acconti di ${formatMeseLabel(mese)}` : 'Esporta tutti gli acconti'}>Esporta Excel</Button>
@@ -603,6 +550,7 @@ export default function Acconti() {
           </Card>
         </div>
       </div>
+      <ImportaAccontiModal open={importOpen} meseCorrente={mese || getCurrentMonth()} onClose={() => setImportOpen(false)} onDone={() => load()} />
     </Page>
   );
 }
