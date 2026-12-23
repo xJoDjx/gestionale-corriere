@@ -89,6 +89,14 @@ export class CreateAssegnazioneMezzoDto {
   @IsString() @IsOptional() note?: string;
 }
 
+export class VendiMezzoDto {
+  @IsString() acquirente: string;
+  @IsString() @IsOptional() partitaIva?: string;
+  @IsDateString() data: string;
+  @Type(() => Number) @IsNumber() @IsOptional() prezzo?: number | null;
+  @IsString() @IsOptional() note?: string;
+}
+
 export class GeneraContrattoPdaDto {
   @IsString() padroncinoId: string;
   @IsString() @IsOptional() nomeRapp?: string;

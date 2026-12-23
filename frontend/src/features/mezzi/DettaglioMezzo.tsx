@@ -9,6 +9,7 @@ import { fmtDate, fmtEur, fmtNum } from '../../components/ds';
 import type { Tone } from '../../components/ds';
 import Modal from '../../components/ui/Modal';
 import ChiudiAssegnazioneModal from '../../components/ui/ChiudiAssegnazioneModal';
+import VendiMezzoModal, { TIPO_DOC_VENDITA } from './VendiMezzoModal';
 import type { ChiudiAssegnazioneTarget } from '../../components/ui/ChiudiAssegnazioneModal';
 import TabDocumenti from './TabDocumenti';
 import TabManutenzioni from './TabManutenzioni';
@@ -291,12 +292,15 @@ const FIELD_LABEL: Record<string, string> = {
   scadenzaTagliando: 'Scadenza tagliando', proprietario: 'Società di noleggio', societaNoleggio: 'Società di noleggio',
   nContratto: 'N° contratto', riferimento_contratto: 'N° contratto', inizioNoleggio: 'Inizio noleggio',
   fineNoleggio: 'Fine noleggio', utilizzatore: 'Utilizzatore', note: 'Note',
+  venditaAcquirente: 'Venduto a', venditaPartitaIva: 'P. IVA acquirente', venditaData: 'Data vendita',
+  venditaPrezzo: 'Prezzo di vendita', venditaNote: 'Note vendita', aziendaId: 'Azienda del gruppo',
 };
 const SKIP = new Set(['createdAt', 'updatedAt', 'deletedAt', 'id', 'userId', 'assegnazioni']);
 function fmtVal(k: string, v: any): string {
   if (v === null || v === undefined || v === '') return '—';
   if (/^(scadenza|inizio|fine)|At$|_al$|Al$/.test(k) && typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v)) return fmtDate(v);
-  if (/^(rata|canone|costo)/.test(k)) return fmtEur(Number(v));
+  if (k === 'venditaData' && typeof v === 'string') return fmtDate(v);
+  if (/^(rata|canone|costo)/.test(k) || k === 'venditaPrezzo') return fmtEur(Number(v));
   if (k === 'kmAttuali' || k === 'kmLimite') return `${fmtNum(Number(v))} km`;
   if (k === 'maggiorazioneRicarica') return `${v}%`;
   if (k === 'stato') return STATO_LABEL[v] ?? cap(v);
@@ -386,6 +390,7 @@ export default function DettaglioMezzo() {
   }, [id]);
   const [sez,      setSez]      = useState<SezKey>('id');
   const [showAssegnaModal,  setShowAssegnaModal]  = useState(false);
+  const [showVendi,         setShowVendi]         = useState(false);
   const [correggiAss, setCorreggiAss] = useState<{ id: string; dataInizio: string; dataFine: string; inCorso: boolean } | null>(null);
   const [chiudiTarget, setChiudiTarget] = useState<ChiudiAssegnazioneTarget | null>(null);
   const [showContrattoModal,setShowContrattoModal]= useState(false);
@@ -449,6 +454,12 @@ export default function DettaglioMezzo() {
   }, [id, mezzo?.alimentazione, mesePrec.key]);
 
   const docCount = docs.length;
+  const docsVendita = useMemo(() => docs.filter(d => d.tipo === TIPO_DOC_VENDITA), [docs]);
+  const handleAnnullaVendita = async () => {
+    if (!mezzo || !confirm(`Annullare la vendita di ${mezzo.targa}? Il mezzo torna disponibile; acquirente, data, prezzo e note della vendita vengono tolti (restano nello storico). I documenti restano nella scheda Documenti.`)) return;
+    try { await mezziApi.annullaVendita(mezzo.id); load(); }
+    catch (e: any) { alert(e?.message ?? 'Operazione non riuscita'); }
+  };
   const haContrattoNoleggio = useMemo(() => docs.some(d => d.tipo === 'CONTRATTO'), [docs]);
   const eventi = useMemo(() => eventiDaAudit(audit), [audit]);
 
@@ -785,7 +796,8 @@ export default function DettaglioMezzo() {
         <div className="dm2-row" style={{ gap: 8 }}>
           <button type="button" className="dm2-btn" disabled={duplicating} onClick={handleDuplica}><Svg d={PATH.copy} />{duplicating ? 'Duplicazione…' : 'Duplica'}</button>
           <button type="button" className="dm2-btn" onClick={() => setShowContrattoModal(true)}><Svg d={PATH.doc} />Genera contratto</button>
-          <button type="button" className="dm2-btn" onClick={() => setShowAssegnaModal(true)}><Svg d={PATH.swap} />{assegnazionAttiva ? 'Cambia assegnazione' : 'Assegna'}</button>
+          {stato !== 'VENDUTO' && <button type="button" className="dm2-btn" onClick={() => setShowAssegnaModal(true)}><Svg d={PATH.swap} />{assegnazionAttiva ? 'Cambia assegnazione' : 'Assegna'}</button>}
+          {stato !== 'VENDUTO' && <button type="button" className="dm2-btn" onClick={() => setShowVendi(true)}><Svg d={PATH.euro} />Vendi</button>}
           <button type="button" className="dm2-btn dm2-btn-icon dm2-btn-danger" onClick={handleDelete} aria-label="Elimina mezzo" title="Elimina mezzo"><Svg d={PATH.trash} /></button>
           {dirty
             ? <button type="button" className="dm2-btn dm2-btn-primary" disabled={saving} onClick={handleSave}><Svg d={PATH.edit} />{saving ? 'Salvataggio…' : 'Salva modifiche'}</button>
@@ -793,9 +805,31 @@ export default function DettaglioMezzo() {
         </div>
       </header>
 
-      {/* ── ASSEGNAZIONE ── */}
-      <div className="dm2-assbar">
-        {assegnazionAttiva ? <>
+      <VendiMezzoModal open={showVendi} mezzo={mezzo}
+        assegnazioneAperta={assegnazionAttiva ? { nome: assegnazionAttiva.padroncino.ragioneSociale, dataInizio: assegnazionAttiva.dataInizio } : null}
+        onClose={() => setShowVendi(false)} onDone={() => { setShowVendi(false); load(); }} />
+
+      {/* ── ASSEGNAZIONE / VENDITA ── */}
+      <div className={`dm2-assbar${stato === 'VENDUTO' ? ' dm2-assbar-venduto' : ''}`}>
+        {stato === 'VENDUTO' ? <>
+          <span aria-hidden="true" className="dm2-av" style={{ background: COL.R }}><Svg d={PATH.euro} size={16} /></span>
+          <div className="dm2-col" style={{ flex: '1 1 260px', minWidth: 0 }}>
+            <span className="dm2-b">{mezzo.venditaAcquirente ? `Venduto a ${mezzo.venditaAcquirente}` : 'Mezzo venduto'}</span>
+            <span className="dm2-small dm2-muted">
+              {[mezzo.venditaData ? `il ${fmtDate(mezzo.venditaData)}` : 'dati della vendita da completare',
+                mezzo.venditaPrezzo != null ? fmtEur(Number(mezzo.venditaPrezzo)) : '',
+                mezzo.venditaPartitaIva ? `P. IVA ${mezzo.venditaPartitaIva}` : ''].filter(Boolean).join(' · ')}
+            </span>
+            {mezzo.venditaNote && <span className="dm2-small" style={{ whiteSpace: 'pre-wrap', marginTop: 2 }}>{mezzo.venditaNote}</span>}
+            {docsVendita.length > 0 && (
+              <span className="dm2-vend-docs">
+                {docsVendita.map(d => <button key={d.id} type="button" className="dm2-vend-doc" onClick={() => documentiApi.download(d.id)} title="Scarica"><Svg d={PATH.doc} size={12} />{d.nome}</button>)}
+              </span>
+            )}
+          </div>
+          <button type="button" className="dm2-btn dm2-btn-sm" onClick={() => setShowVendi(true)}>{mezzo.venditaAcquirente ? 'Modifica vendita' : 'Completa vendita'}</button>
+          <button type="button" className="dm2-btn dm2-btn-sm" onClick={handleAnnullaVendita}>Annulla vendita</button>
+        </> : assegnazionAttiva ? <>
           <span aria-hidden="true" className="dm2-av" style={{ background: COL.V }}>{iniziali(assegnazionAttiva.padroncino.ragioneSociale)}</span>
           <div className="dm2-col" style={{ flex: '1 1 260px' }}>
             <span className="dm2-b">Assegnato a {assegnazionAttiva.padroncino.ragioneSociale}</span>

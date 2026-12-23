@@ -1,10 +1,10 @@
 import { correggiDateAssegnazione } from '../common/correggi-date-assegnazione.util';
-import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
+import { Injectable, NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
 import { resolveDataFineAssegnazione } from '../common/data-fine-assegnazione.util';
 import * as XLSX from 'xlsx';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
-import { CreateMezzoDto, UpdateMezzoDto, QueryMezziDto, CreateAssegnazioneMezzoDto } from './mezzi.dto';
+import { CreateMezzoDto, UpdateMezzoDto, QueryMezziDto, CreateAssegnazioneMezzoDto, VendiMezzoDto } from './mezzi.dto';
 import { Alimentazione, StatoMezzo } from '@prisma/client';
 
 @Injectable()
@@ -471,6 +471,59 @@ async importaExcel(buffer: Buffer) {
     return this.normalizeMezzo(mezzo);
   }
 
+  // ─── VENDITA ───────────────────────────────────────
+  // Segna il mezzo come venduto con acquirente, data, prezzo e note.
+  // Le assegnazioni ancora aperte vengono chiuse alla data di vendita (stessa logica di "Chiudi assegnazione").
+  // Richiamata su un mezzo già venduto aggiorna solo i dati della vendita.
+  async vendi(id: string, dto: VendiMezzoDto, userId: string) {
+    const existing = await this.prisma.mezzo.findFirst({ where: { id, deletedAt: null } });
+    if (!existing) throw new NotFoundException('Mezzo non trovato');
+    const acquirente = (dto.acquirente ?? '').trim();
+    if (!acquirente) throw new BadRequestException("Indica l'azienda acquirente");
+    const data = new Date(dto.data);
+    if (isNaN(data.getTime())) throw new BadRequestException('Data di vendita non valida');
+
+    const attive = await this.prisma.assegnazioneMezzo.findMany({
+      where: { mezzoId: id, deletedAt: null, dataFine: null },
+      include: { padroncino: { select: { ragioneSociale: true } } },
+    });
+    const giorno = (d: Date) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+    for (const a of attive) {
+      if (giorno(data) < giorno(a.dataInizio)) {
+        throw new BadRequestException(`La data di vendita è precedente all'assegnazione a ${a.padroncino.ragioneSociale} (dal ${a.dataInizio.toISOString().slice(0, 10).split('-').reverse().join('/')})`);
+      }
+    }
+    for (const a of attive) await this.chiudiAssegnazione(a.id, userId, dto.data);
+
+    const mezzo = await this.prisma.mezzo.update({
+      where: { id },
+      data: {
+        stato: 'VENDUTO',
+        venditaAcquirente: acquirente.toUpperCase(),
+        venditaPartitaIva: dto.partitaIva?.trim() || null,
+        venditaData: data,
+        venditaPrezzo: dto.prezzo == null || isNaN(Number(dto.prezzo)) ? null : Number(dto.prezzo),
+        venditaNote: dto.note?.trim() || null,
+      },
+    });
+    const prima = attive.length ? { ...existing, stato: 'DISPONIBILE' } : existing;
+    await this.audit.log({ userId, entityType: 'mezzo', entityId: id, azione: 'UPDATE', dataPrima: prima as any, dataDopo: mezzo as any });
+    return this.normalizeMezzo(mezzo);
+  }
+
+  /** Annulla la vendita: il mezzo torna disponibile (le assegnazioni chiuse restano chiuse). */
+  async annullaVendita(id: string, userId: string) {
+    const existing = await this.prisma.mezzo.findFirst({ where: { id, deletedAt: null } });
+    if (!existing) throw new NotFoundException('Mezzo non trovato');
+    if (existing.stato !== 'VENDUTO') throw new BadRequestException('Il mezzo non risulta venduto');
+    const mezzo = await this.prisma.mezzo.update({
+      where: { id },
+      data: { stato: 'DISPONIBILE', venditaAcquirente: null, venditaPartitaIva: null, venditaData: null, venditaPrezzo: null, venditaNote: null },
+    });
+    await this.audit.log({ userId, entityType: 'mezzo', entityId: id, azione: 'UPDATE', dataPrima: existing as any, dataDopo: mezzo as any });
+    return this.normalizeMezzo(mezzo);
+  }
+
   // ─── DUPLICA ────────────────────────────────────────
   // Copia tutti i campi del mezzo tranne: id, targa (rigenerata), createdAt/updatedAt/deletedAt,
   // stato/utilizzatore (resettati: la nuova copia non è assegnata) e note.
@@ -523,6 +576,9 @@ async importaExcel(buffer: Buffer) {
   // ─── ASSEGNAZIONI ───────────────────────────────────
   async createAssegnazione(mezzoId: string, dto: CreateAssegnazioneMezzoDto, userId: string) {
     const mezzoInfo = await this.findOne(mezzoId); // validazione fuori dalla transazione
+    if ((mezzoInfo as any).stato === 'VENDUTO') {
+      throw new BadRequestException('Il mezzo è venduto: annulla la vendita per poterlo assegnare');
+    }
 
     // Operazioni atomiche: chiudi attiva + crea nuova + aggiorna stato mezzo
     let chiusaAttiva: { id: string; ragioneSociale?: string } | null = null;

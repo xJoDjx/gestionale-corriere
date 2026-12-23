@@ -166,6 +166,12 @@ model Mezzo {
   scadenzaTachigrafo    DateTime?           @map("scadenza_tachigrafo")
   utilizzatore          String?
   note                  String?
+  // Vendita del mezzo (valorizzati con il tasto "Vendi mezzo")
+  venditaAcquirente     String?             @map("vendita_acquirente")
+  venditaPartitaIva     String?             @map("vendita_partita_iva")
+  venditaData           DateTime?           @map("vendita_data")
+  venditaPrezzo         Decimal?            @map("vendita_prezzo") @db.Decimal(10, 2)
+  venditaNote           String?             @map("vendita_note")
   createdAt             DateTime            @default(now()) @map("created_at")
   updatedAt             DateTime            @updatedAt @map("updated_at")
   deletedAt             DateTime?           @map("deleted_at")

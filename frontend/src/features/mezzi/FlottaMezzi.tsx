@@ -237,7 +237,8 @@ export default function FlottaMezzi() {
       (m.societaNoleggio ?? m.proprietario ?? '').toLowerCase().includes(s) ||
       (m.assegnazioni?.[0]?.padroncino.ragioneSociale ?? '').toLowerCase().includes(s) ||
       (m.utilizzatore ?? '').toLowerCase().includes(s) ||
-      (m.azienda?.ragioneSociale ?? '').toLowerCase().includes(s);
+      (m.azienda?.ragioneSociale ?? '').toLowerCase().includes(s) ||
+      (m.venditaAcquirente ?? '').toLowerCase().includes(s);
     const statoUpper     = m.stato.toUpperCase();
     const matchStato     = filtroStato === 'TUTTI'  ? true
                           : filtroStato === 'ATTIVI' ? statoUpper !== 'DISMESSO' && statoUpper !== 'VENDUTO'
@@ -879,8 +880,10 @@ export default function FlottaMezzi() {
                     {cols.alimentazione && <td style={{ color: elettrico ? '#0B7A7A' : (m.alimentazione ?? '').toUpperCase() === 'METANO' ? '#8A6100' : undefined }}>{alim ?? <span className="fl-empty">—</span>}</td>}
                     {cols.stato && <td><span className="fl-dot" style={{ color: TONO[statoTono][0], fontWeight: 500, fontSize: 12 }}><i style={{ background: TONO[statoTono][1] }} />{statoBadge.label}</span></td>}
                     {cols.assegnatoA && (
-                      <td className="fl-ellipsis" title={nomePad ?? undefined}>
-                        {padroncino ? (
+                      <td className="fl-ellipsis" title={m.stato?.toUpperCase() === 'VENDUTO' ? [m.venditaAcquirente ? `Venduto a ${m.venditaAcquirente}` : 'Venduto', m.venditaData ? `il ${fmt(m.venditaData)}` : ''].filter(Boolean).join(' ') : (nomePad ?? undefined)}>
+                        {m.stato?.toUpperCase() === 'VENDUTO' && m.venditaAcquirente ? (
+                          <span className="fl-vend">Venduto a {m.venditaAcquirente}</span>
+                        ) : padroncino ? (
                           <span className="fl-pad"><span aria-hidden="true" className="fl-padav" style={{ background: padIdx(padroncino.ragioneSociale) }}>{iniziali(padroncino.ragioneSociale)}</span>{padroncino.ragioneSociale}</span>
                         ) : m.utilizzatore ? (
                           <span className="fl-pad" title={`Utilizzatore: ${m.utilizzatore}`}><span aria-hidden="true" className="fl-padav is-util"><Icon name="user" size={11} stroke={2.4} /></span>{m.utilizzatore}</span>
