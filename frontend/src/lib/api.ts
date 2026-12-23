@@ -73,7 +73,10 @@ export interface Mezzo {
   venditaAcquirente?: string | null;
   venditaPartitaIva?: string | null;
   venditaData?: string | null;
+  /** Imponibile (IVA esclusa) */
   venditaPrezzo?: number | string | null;
+  /** Aliquota IVA in % (0 = esente / non imponibile) */
+  venditaIvaPerc?: number | string | null;
   venditaNote?: string | null;
   marca: string;
   modello: string;
@@ -197,7 +200,7 @@ export interface GeneraContrattoPdaPayload {
 
 export const mezziApi = {
   /** Stessa azienda del gruppo su più mezzi (null = da indicare) */
-  vendi: (id: string, data: { acquirente: string; partitaIva?: string; data: string; prezzo?: number | null; note?: string }) =>
+  vendi: (id: string, data: { acquirente: string; partitaIva?: string; data: string; prezzo?: number | null; ivaPerc?: number | null; note?: string }) =>
     api.post<Mezzo>(`/mezzi/${id}/vendi`, data),
   annullaVendita: (id: string) => api.post<Mezzo>(`/mezzi/${id}/annulla-vendita`, {}),
   bulkAzienda: (ids: string[], aziendaId: string | null) =>

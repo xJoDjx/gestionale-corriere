@@ -93,7 +93,10 @@ export class VendiMezzoDto {
   @IsString() acquirente: string;
   @IsString() @IsOptional() partitaIva?: string;
   @IsDateString() data: string;
+  /** Imponibile (IVA esclusa) */
   @Type(() => Number) @IsNumber() @IsOptional() prezzo?: number | null;
+  /** Aliquota IVA in % (0 = esente / non imponibile) */
+  @Type(() => Number) @IsNumber() @IsOptional() ivaPerc?: number | null;
   @IsString() @IsOptional() note?: string;
 }
 

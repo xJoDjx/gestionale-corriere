@@ -503,6 +503,7 @@ async importaExcel(buffer: Buffer) {
         venditaPartitaIva: dto.partitaIva?.trim() || null,
         venditaData: data,
         venditaPrezzo: dto.prezzo == null || isNaN(Number(dto.prezzo)) ? null : Number(dto.prezzo),
+        venditaIvaPerc: dto.ivaPerc == null || isNaN(Number(dto.ivaPerc)) ? null : Number(dto.ivaPerc),
         venditaNote: dto.note?.trim() || null,
       },
     });
@@ -518,7 +519,7 @@ async importaExcel(buffer: Buffer) {
     if (existing.stato !== 'VENDUTO') throw new BadRequestException('Il mezzo non risulta venduto');
     const mezzo = await this.prisma.mezzo.update({
       where: { id },
-      data: { stato: 'DISPONIBILE', venditaAcquirente: null, venditaPartitaIva: null, venditaData: null, venditaPrezzo: null, venditaNote: null },
+      data: { stato: 'DISPONIBILE', venditaAcquirente: null, venditaPartitaIva: null, venditaData: null, venditaPrezzo: null, venditaIvaPerc: null, venditaNote: null },
     });
     await this.audit.log({ userId, entityType: 'mezzo', entityId: id, azione: 'UPDATE', dataPrima: existing as any, dataDopo: mezzo as any });
     return this.normalizeMezzo(mezzo);

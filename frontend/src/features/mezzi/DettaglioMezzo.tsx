@@ -9,7 +9,7 @@ import { fmtDate, fmtEur, fmtNum } from '../../components/ds';
 import type { Tone } from '../../components/ds';
 import Modal from '../../components/ui/Modal';
 import ChiudiAssegnazioneModal from '../../components/ui/ChiudiAssegnazioneModal';
-import VendiMezzoModal, { TIPO_DOC_VENDITA } from './VendiMezzoModal';
+import VendiMezzoModal, { TIPO_DOC_VENDITA, testoImportiVendita } from './VendiMezzoModal';
 import type { ChiudiAssegnazioneTarget } from '../../components/ui/ChiudiAssegnazioneModal';
 import TabDocumenti from './TabDocumenti';
 import TabManutenzioni from './TabManutenzioni';
@@ -293,7 +293,7 @@ const FIELD_LABEL: Record<string, string> = {
   nContratto: 'N° contratto', riferimento_contratto: 'N° contratto', inizioNoleggio: 'Inizio noleggio',
   fineNoleggio: 'Fine noleggio', utilizzatore: 'Utilizzatore', note: 'Note',
   venditaAcquirente: 'Venduto a', venditaPartitaIva: 'P. IVA acquirente', venditaData: 'Data vendita',
-  venditaPrezzo: 'Prezzo di vendita', venditaNote: 'Note vendita', aziendaId: 'Azienda del gruppo',
+  venditaPrezzo: 'Prezzo di vendita (imponibile)', venditaIvaPerc: 'IVA vendita %', venditaNote: 'Note vendita', aziendaId: 'Azienda del gruppo',
 };
 const SKIP = new Set(['createdAt', 'updatedAt', 'deletedAt', 'id', 'userId', 'assegnazioni']);
 function fmtVal(k: string, v: any): string {
@@ -817,7 +817,7 @@ export default function DettaglioMezzo() {
             <span className="dm2-b">{mezzo.venditaAcquirente ? `Venduto a ${mezzo.venditaAcquirente}` : 'Mezzo venduto'}</span>
             <span className="dm2-small dm2-muted">
               {[mezzo.venditaData ? `il ${fmtDate(mezzo.venditaData)}` : 'dati della vendita da completare',
-                mezzo.venditaPrezzo != null ? fmtEur(Number(mezzo.venditaPrezzo)) : '',
+                testoImportiVendita(mezzo.venditaPrezzo, mezzo.venditaIvaPerc),
                 mezzo.venditaPartitaIva ? `P. IVA ${mezzo.venditaPartitaIva}` : ''].filter(Boolean).join(' · ')}
             </span>
             {mezzo.venditaNote && <span className="dm2-small" style={{ whiteSpace: 'pre-wrap', marginTop: 2 }}>{mezzo.venditaNote}</span>}
