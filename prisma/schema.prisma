@@ -170,7 +170,8 @@ model Mezzo {
   venditaAcquirente     String?             @map("vendita_acquirente")
   venditaPartitaIva     String?             @map("vendita_partita_iva")
   venditaData           DateTime?           @map("vendita_data")
-  venditaPrezzo         Decimal?            @map("vendita_prezzo") @db.Decimal(10, 2)
+  venditaPrezzo         Decimal?            @map("vendita_prezzo") @db.Decimal(10, 2)  // imponibile
+  venditaIvaPerc        Decimal?            @map("vendita_iva_perc") @db.Decimal(5, 2)
   venditaNote           String?             @map("vendita_note")
   createdAt             DateTime            @default(now()) @map("created_at")
   updatedAt             DateTime            @updatedAt @map("updated_at")
