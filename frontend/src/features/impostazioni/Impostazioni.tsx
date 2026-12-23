@@ -7,11 +7,12 @@ import {
 } from '../../lib/voci-conteggio.api';
 import { useAuthStore } from '../../stores/auth.store';
 import GestioneDb from './GestioneDb';
+import AziendeGruppo from './AziendeGruppo';
 import './Impostazioni.css';
 import './Impostazioni2.css';
 import { Page, PageHeader, Card, Tabs, SegTabs, SearchBox, Button, IconButton, Empty, Th, useSort, C, fmtEur } from '../../components/ds';
 
-type TabKey = 'voci-conteggio' | 'gestione-db';
+type TabKey = 'voci-conteggio' | 'aziende' | 'gestione-db';
 
 const CATEGORIE: { value: CategoriaVoceConteggio; label: string }[] = [
   { value: 'ADDEBITO', label: 'Addebiti' },
@@ -131,14 +132,16 @@ export default function Impostazioni() {
 
   return (
     <Page>
-      <PageHeader eyebrow="Sistema" title="Impostazioni" sub="Voci dei conteggi e manutenzione del database" />
+      <PageHeader eyebrow="Sistema" title="Impostazioni" sub="Voci dei conteggi, aziende del gruppo e manutenzione del database" />
 
       <Tabs label="Sezioni" value={tab} onChange={setTab} items={[
         { value: 'voci-conteggio' as TabKey, label: 'Voci conteggio', count: voci.length, icon: 'cont', color: C.blue },
+        { value: 'aziende' as TabKey, label: 'Aziende del gruppo', icon: 'build', color: C.purple },
         ...(isAdmin ? [{ value: 'gestione-db' as TabKey, label: 'Database', icon: 'db' as const, color: C.teal }] : []),
       ]} />
 
       {tab === 'gestione-db' && isAdmin && <GestioneDb />}
+      {tab === 'aziende' && <AziendeGruppo />}
 
       {tab === 'voci-conteggio' && (
         <Card>

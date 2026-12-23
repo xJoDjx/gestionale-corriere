@@ -1,8 +1,9 @@
 // src/features/mezzi/FlottaMezzi.tsx — Grafica aggiornata, logica API invariata
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { mezziApi, noteApi, taskApi, api } from '../../lib/api';
-import type { Mezzo, MezziStats, TipoPossessoMezzo, Nota, TaskItem } from '../../lib/api';
+import { mezziApi, noteApi, taskApi, api, aziendeApi } from '../../lib/api';
+import type { Mezzo, MezziStats, TipoPossessoMezzo, Nota, TaskItem, AziendaGruppo } from '../../lib/api';
+import Modal from '../../components/ui/Modal';
 import NuovoMezzoModal from './NuovoMezzoModal';
 import type { NuovoMezzo } from './NuovoMezzoModal';
 import BulkAssignModal from '../../components/ui/BulkAssignModal';
@@ -119,12 +120,13 @@ const AUDIT_BADGE: Record<string, { label: string; cls: string }> = {
 
 // ─── COLUMN PICKER ────────────────────────────────────────────────────────────
 
-type ColKey = 'tipo' | 'tipoMezzo' | 'marcaModello' | 'alimentazione' | 'stato' | 'assegnatoA' | 'assicurazione' | 'revisione' | 'km' | 'kmAggiornatiAl' | 'canone' | 'rataPda' | 'fineNoleggio' | 'inseritoIl';
+type ColKey = 'azienda' | 'tipo' | 'tipoMezzo' | 'marcaModello' | 'alimentazione' | 'stato' | 'assegnatoA' | 'assicurazione' | 'revisione' | 'km' | 'kmAggiornatiAl' | 'canone' | 'rataPda' | 'fineNoleggio' | 'inseritoIl';
 
 const COL_DEFS: { key: ColKey; label: string }[] = [
   { key: 'marcaModello',  label: 'Marca / modello' },
   { key: 'tipoMezzo',     label: 'Tipo'            },
   { key: 'tipo',          label: 'Possesso'        },
+  { key: 'azienda',       label: 'Azienda'         },
   { key: 'alimentazione', label: 'Alimentazione'   },
   { key: 'stato',         label: 'Stato'           },
   { key: 'assegnatoA',    label: 'Assegnato a'     },
@@ -138,9 +140,9 @@ const COL_DEFS: { key: ColKey; label: string }[] = [
   { key: 'inseritoIl',    label: 'Inserito il'     },
 ];
 
-const COLS_KEY = 'fm-cols-v5';
+const COLS_KEY = 'fm-cols-v6';
 const DEFAULT_COLS: Record<ColKey, boolean> = {
-  tipoMezzo: true, tipo: true, marcaModello: true, alimentazione: true, stato: true, assegnatoA: true,
+  azienda: true, tipoMezzo: true, tipo: true, marcaModello: true, alimentazione: true, stato: true, assegnatoA: true,
   assicurazione: true, revisione: true, km: true, kmAggiornatiAl: false, canone: true, rataPda: true, fineNoleggio: true, inseritoIl: true,
 };
 
@@ -148,6 +150,11 @@ function loadCols(): Record<ColKey, boolean> {
   try { return { ...DEFAULT_COLS, ...JSON.parse(localStorage.getItem(COLS_KEY) || '{}') }; }
   catch { return { ...DEFAULT_COLS }; }
 }
+
+// Colori delle aziende del gruppo (nell'ordine dell'elenco)
+const AZ_COLORI = ['#2563EB', '#16A34A', '#9333EA', '#EA580C'];
+/** "MEDITRANSPORT SUD S.R.L." → "MEDITRANSPORT SUD" (la forma societaria si vede nel tooltip) */
+const nomeBreveAzienda = (n: string) => n.replace(/\s+(S\.?\s?R\.?\s?L\.?\s?S?\.?|S\.?P\.?A\.?|S\.?A\.?S\.?|S\.?N\.?C\.?)\s*$/i, '').trim() || n;
 
 // ─── TIPI INTERNI ─────────────────────────────────────────────────────────────
 
@@ -169,6 +176,11 @@ export default function FlottaMezzi() {
   const [filtroStato,     setFiltroStato]     = useState('ATTIVI');
   const [filtroPossesso,  setFiltroPossesso]  = useState<'TUTTI' | TipoPossessoMezzo>('TUTTI');
   const [filtroCategoria, setFiltroCategoria] = useState<'TUTTI' | 'DISTRIBUZIONE' | 'AUTO_AZIENDALE' | 'FLOTTA'>('TUTTI');
+  // Azienda del gruppo: 'TUTTE' · id azienda · 'NESSUNA' (da indicare)
+  const [filtroAzienda,   setFiltroAzienda]   = useState<string>('TUTTE');
+  const [aziende,         setAziende]         = useState<AziendaGruppo[]>([]);
+  const [bulkAziendaOpen, setBulkAziendaOpen] = useState(false);
+  useEffect(() => { aziendeApi.list().then(setAziende).catch(() => setAziende([])); }, []);
   const [filtroAlim, setFiltroAlim] = useState<string>('TUTTE');
   const [pannello, setPannello] = useState<null | 'attivita' | 'note' | 'modifiche'>(null);
   const [scadTab90, setScadTab90] = useState<string>('Tutte');
@@ -176,7 +188,7 @@ export default function FlottaMezzi() {
   const [riepChiuso, setRiepChiuso] = useState<boolean>(() => { try { return localStorage.getItem('flotta_riepilogo_chiuso') !== '0'; } catch { return true; } });
   const toggleRiep = () => setRiepChiuso((v) => { try { localStorage.setItem('flotta_riepilogo_chiuso', v ? '0' : '1'); } catch { /* ignora */ } return !v; });
 
-  type SortField = 'targa' | 'tipo' | 'tipoMezzo' | 'marca' | 'alimentazione' | 'stato' | 'padroncino' | 'assicurazione' | 'revisione' | 'canone' | 'rata' | 'kmPct' | 'kmAggiornatiAl' | 'fineNoleggio' | 'inseritoIl';
+  type SortField = 'azienda' | 'targa' | 'tipo' | 'tipoMezzo' | 'marca' | 'alimentazione' | 'stato' | 'padroncino' | 'assicurazione' | 'revisione' | 'canone' | 'rata' | 'kmPct' | 'kmAggiornatiAl' | 'fineNoleggio' | 'inseritoIl';
   const [sortField, setSortField] = useState<SortField>('targa');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
 
@@ -224,7 +236,8 @@ export default function FlottaMezzi() {
       (m.alimentazione ?? '').toLowerCase().includes(s) ||
       (m.societaNoleggio ?? m.proprietario ?? '').toLowerCase().includes(s) ||
       (m.assegnazioni?.[0]?.padroncino.ragioneSociale ?? '').toLowerCase().includes(s) ||
-      (m.utilizzatore ?? '').toLowerCase().includes(s);
+      (m.utilizzatore ?? '').toLowerCase().includes(s) ||
+      (m.azienda?.ragioneSociale ?? '').toLowerCase().includes(s);
     const statoUpper     = m.stato.toUpperCase();
     const matchStato     = filtroStato === 'TUTTI'  ? true
                           : filtroStato === 'ATTIVI' ? statoUpper !== 'DISMESSO' && statoUpper !== 'VENDUTO'
@@ -232,8 +245,9 @@ export default function FlottaMezzi() {
     const matchPossesso  = filtroPossesso  === 'TUTTI' || (m.tipoPossesso ?? 'NOLEGGIO') === filtroPossesso;
     const matchCategoria = filtroCategoria === 'TUTTI' || (m.categoria ?? 'DISTRIBUZIONE') === filtroCategoria;
     const matchAlim      = filtroAlim === 'TUTTE' || (m.alimentazione ?? '') === filtroAlim;
-    return matchSearch && matchStato && matchPossesso && matchCategoria && matchAlim;
-  }), [mezzi, search, filtroStato, filtroPossesso, filtroCategoria, filtroAlim]);
+    const matchAzienda   = filtroAzienda === 'TUTTE' || (filtroAzienda === 'NESSUNA' ? !m.aziendaId : m.aziendaId === filtroAzienda);
+    return matchSearch && matchStato && matchPossesso && matchCategoria && matchAlim && matchAzienda;
+  }), [mezzi, search, filtroStato, filtroPossesso, filtroCategoria, filtroAlim, filtroAzienda]);
 
   const sorted = useMemo(() => [...filtered].sort((a, b) => {
     let va: any, vb: any;
@@ -279,6 +293,10 @@ export default function FlottaMezzi() {
         vb = b.kmAttualiAl ? new Date(b.kmAttualiAl).getTime() : -Infinity;
         break;
       case 'fineNoleggio': va = a.fineNoleggio ?? ''; vb = b.fineNoleggio ?? ''; break;
+      case 'azienda':
+        va = a.azienda?.ragioneSociale ?? '~';
+        vb = b.azienda?.ragioneSociale ?? '~';
+        break;
       case 'inseritoIl':
         va = a.createdAt ? new Date(a.createdAt).getTime() : -Infinity;
         vb = b.createdAt ? new Date(b.createdAt).getTime() : -Infinity;
@@ -396,6 +414,7 @@ export default function FlottaMezzi() {
         targa: form.targa.toUpperCase(), marca: form.marca, modello: form.modello,
         tipo: form.tipo, alimentazione: form.alimentazione, categoria: form.categoria,
         tipoPossesso: form.tipoPossesso,
+        aziendaId: form.tipoPossesso !== 'ESTERNO' ? (form.aziendaId || undefined) : undefined,
         kmAttuali: form.kmAttuali ? parseInt(form.kmAttuali) : undefined,
         kmAttualiAl: form.kmAttualiAl || undefined,
         kmLimite: form.kmLimite ? parseInt(form.kmLimite) : undefined,
@@ -570,7 +589,7 @@ export default function FlottaMezzi() {
   });
   const contaFiltro = (f: (m: Mezzo) => boolean) => mezziScheda.filter(f).length;
   const nColVisibili = COL_DEFS.filter(c => cols[c.key]).length;
-  const SORT_LABEL: Record<string, string> = { targa: 'targa', tipo: 'possesso', tipoMezzo: 'tipo', marca: 'marca', alimentazione: 'alimentazione', stato: 'stato', padroncino: 'assegnatario', assicurazione: 'assicurazione', revisione: 'revisione', canone: 'canone', rata: 'rata', kmPct: 'km', kmAggiornatiAl: 'data km', fineNoleggio: 'fine noleggio', inseritoIl: 'data di inserimento' };
+  const SORT_LABEL: Record<string, string> = { azienda: 'azienda', targa: 'targa', tipo: 'possesso', tipoMezzo: 'tipo', marca: 'marca', alimentazione: 'alimentazione', stato: 'stato', padroncino: 'assegnatario', assicurazione: 'assicurazione', revisione: 'revisione', canone: 'canone', rata: 'rata', kmPct: 'km', kmAggiornatiAl: 'data km', fineNoleggio: 'fine noleggio', inseritoIl: 'data di inserimento' };
   const AVC = [C.blue, C.green, C.orange, C.purple, '#18181B', C.red, C.teal];
   const padIdx = (nome: string) => { let h = 0; for (const ch of nome) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return AVC[h % AVC.length]; };
   const iniziali = (s2: string) => s2.replace(/[^A-Za-z0-9 ]/g, ' ').split(' ').filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
@@ -738,6 +757,12 @@ export default function FlottaMezzi() {
                 { value: 'PROPRIETA', label: 'Proprietà', icon: 'scudo', color: C.green, count: contaFiltro(m => m.tipoPossesso === 'PROPRIETA') },
                 { value: 'ESTERNO', label: 'Esterno', icon: 'link', color: C.purple, count: contaFiltro(m => m.tipoPossesso === 'ESTERNO') },
               ]} />
+            <FilterMenu label="Azienda" value={filtroAzienda} allValue="TUTTE" allLabel="Tutte le aziende"
+              onChange={setFiltroAzienda}
+              options={[
+                ...aziende.map((a, i) => ({ value: a.id, label: a.ragioneSociale, icon: 'build' as IconName, color: AZ_COLORI[i % AZ_COLORI.length], count: contaFiltro(m => m.aziendaId === a.id) })),
+                { value: 'NESSUNA', label: 'Da indicare', icon: 'alert' as IconName, color: '#A1A1AA', count: contaFiltro(m => !m.aziendaId && m.tipoPossesso !== 'ESTERNO') },
+              ]} />
             <FilterMenu label="Categoria" value={filtroCategoria} allValue="TUTTI" allLabel="Tutte le categorie"
               onChange={v => setFiltroCategoria(v as any)}
               options={[
@@ -777,6 +802,7 @@ export default function FlottaMezzi() {
             <span style={{ fontWeight: 600, flex: '1 1 auto' }}>{selectedIds.size} {selectedIds.size === 1 ? 'mezzo selezionato' : 'mezzi selezionati'}</span>
             <button type="button" onClick={() => setBulkModalOpen(true)}><Icon name="userAdd" size={13} />Assegna o rimuovi padroncino</button>
             <button type="button" onClick={() => setBulkContrattoOpen(true)}><Icon name="doc" size={13} />Crea contratti</button>
+            <button type="button" onClick={() => setBulkAziendaOpen(true)}><Icon name="build" size={13} />Azienda</button>
             <button type="button" aria-label="Annulla selezione" className="fl-bulk-x" onClick={clearSelection}><Icon name="close" size={14} /></button>
           </div>
         )}
@@ -792,6 +818,7 @@ export default function FlottaMezzi() {
                 {cols.marcaModello  && <Th k="marca" sort={sortState} onSort={handleSort}>Marca / modello</Th>}
                 {cols.tipoMezzo     && <Th k="tipoMezzo" sort={sortState} onSort={handleSort}>Tipo</Th>}
                 {cols.tipo          && <Th k="tipo" sort={sortState} onSort={handleSort}>Possesso</Th>}
+                {cols.azienda       && <Th k="azienda" sort={sortState} onSort={handleSort}>Azienda</Th>}
                 {cols.alimentazione && <Th k="alimentazione" sort={sortState} onSort={handleSort}>Alimentazione</Th>}
                 {cols.stato         && <Th k="stato" sort={sortState} onSort={handleSort}>Stato</Th>}
                 {cols.assegnatoA    && <Th k="padroncino" sort={sortState} onSort={handleSort}>Assegnato a</Th>}
@@ -841,6 +868,13 @@ export default function FlottaMezzi() {
                     {cols.tipoMezzo && <td>{m.tipo ? m.tipo.charAt(0) + m.tipo.slice(1).toLowerCase() : <span className="fl-empty">—</span>}</td>}
                     {cols.tipo && (
                       <td><span className="fl-dot" style={{ color: POSSESSO_COLOR[possKey] ?? '#1D4ED8', fontWeight: 500, fontSize: 12 }}><i style={{ background: possKey === 'PROPRIETA' ? C.green : possKey === 'ESTERNO' ? C.purple : C.blue, borderRadius: 2 }} />{possesso.label}</span></td>
+                    )}
+                    {cols.azienda && (
+                      <td className="fl-ellipsis" title={m.azienda?.ragioneSociale ?? undefined}>
+                        {m.azienda ? <span className="fl-az"><i style={{ background: AZ_COLORI[Math.max(0, aziende.findIndex(a => a.id === m.aziendaId)) % AZ_COLORI.length] }} />{nomeBreveAzienda(m.azienda.ragioneSociale)}</span>
+                          : m.tipoPossesso === 'ESTERNO' ? <span className="fl-empty">—</span>
+                          : <span className="fl-az-miss">Da indicare</span>}
+                      </td>
                     )}
                     {cols.alimentazione && <td style={{ color: elettrico ? '#0B7A7A' : (m.alimentazione ?? '').toUpperCase() === 'METANO' ? '#8A6100' : undefined }}>{alim ?? <span className="fl-empty">—</span>}</td>}
                     {cols.stato && <td><span className="fl-dot" style={{ color: TONO[statoTono][0], fontWeight: 500, fontSize: 12 }}><i style={{ background: TONO[statoTono][1] }} />{statoBadge.label}</span></td>}
@@ -970,6 +1004,10 @@ export default function FlottaMezzi() {
         editingTask={editingTask}
       />
       <NuovoMezzoModal open={nuovoOpen} onClose={() => setNuovoOpen(false)} onSave={handleCreate} />
+      {bulkAziendaOpen && (
+        <BulkAziendaModal aziende={aziende} mezzi={selectedMezzi} onClose={() => setBulkAziendaOpen(false)}
+          onDone={async () => { setBulkAziendaOpen(false); await loadData(); clearSelection(); }} />
+      )}
       <BulkContrattoModal open={bulkContrattoOpen} onClose={() => setBulkContrattoOpen(false)} mezzi={selectedMezzi} />
       <BulkAssignModal
         open={bulkModalOpen}
@@ -981,5 +1019,47 @@ export default function FlottaMezzi() {
         onRimuovi={handleBulkRimuovi}
       />
     </Page>
+  );
+}
+
+// ─── Azienda su più mezzi selezionati ───
+function BulkAziendaModal({ aziende, mezzi, onClose, onDone }: {
+  aziende: AziendaGruppo[]; mezzi: Mezzo[]; onClose: () => void; onDone: () => void;
+}) {
+  const [aziendaId, setAziendaId] = useState(aziende[0]?.id ?? '');
+  const [saving, setSaving] = useState(false);
+  const [errore, setErrore] = useState('');
+  const conferma = async () => {
+    setSaving(true); setErrore('');
+    try {
+      const r = await mezziApi.bulkAzienda(mezzi.map(m => m.id), aziendaId || null);
+      if (r.errori.length) { setErrore(`${r.aggiornati} aggiornati, ${r.errori.length} errori: ${r.errori.slice(0, 3).join(' · ')}`); return; }
+      onDone();
+    } catch (e: any) { setErrore(e?.message ?? 'Operazione non riuscita'); }
+    finally { setSaving(false); }
+  };
+  const esterni = mezzi.filter(m => m.tipoPossesso === 'ESTERNO').length;
+  return (
+    <Modal open onClose={onClose} width={500} title={`Azienda per ${mezzi.length} ${mezzi.length === 1 ? 'mezzo' : 'mezzi'}`}
+      subtitle="Proprietaria per i mezzi di proprietà, firmataria del contratto per quelli a noleggio">
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          {mezzi.slice(0, 12).map(m => <span key={m.id} className="ds-mono" style={{ fontSize: 12, padding: '2px 7px', borderRadius: 6, background: '#F4F4F5' }}>{m.targa}</span>)}
+          {mezzi.length > 12 && <span style={{ fontSize: 12, color: '#71717A' }}>e altri {mezzi.length - 12}</span>}
+        </div>
+        <label className="ds-field"><span>Azienda</span>
+          <select className="ds-input" value={aziendaId} onChange={e => setAziendaId(e.target.value)}>
+            {aziende.map(a => <option key={a.id} value={a.id}>{a.ragioneSociale}</option>)}
+            <option value="">Da indicare (togli l'azienda)</option>
+          </select>
+        </label>
+        {esterni > 0 && <div style={{ fontSize: 12.5, color: '#9A3412' }}>{esterni} dei mezzi selezionati sono esterni: di solito non serve indicare l'azienda.</div>}
+        {errore && <div style={{ fontSize: 13, color: '#B91C1C' }}>{errore}</div>}
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+          <Button onClick={onClose} disabled={saving}>Annulla</Button>
+          <Button variant="primary" onClick={conferma} disabled={saving}>{saving ? 'Salvataggio…' : 'Applica'}</Button>
+        </div>
+      </div>
+    </Modal>
   );
 }

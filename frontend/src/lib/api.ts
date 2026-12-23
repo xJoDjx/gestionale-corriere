@@ -66,6 +66,9 @@ export type TipoPossessoMezzo = 'PROPRIETA' | 'NOLEGGIO' | 'ESTERNO';
 export interface Mezzo {
   id: string;
   targa: string;
+  /** Azienda del gruppo: proprietaria (proprietà) o firmataria del contratto (noleggio) */
+  aziendaId?: string | null;
+  azienda?: { id: string; ragioneSociale: string } | null;
   marca: string;
   modello: string;
   tipo: string;
@@ -154,6 +157,8 @@ export interface CreateMezzoPayload {
   telaio?: string;
   note?: string;
   tipoPossesso?: TipoPossessoMezzo;
+  /** id azienda del gruppo; stringa vuota = da indicare */
+  aziendaId?: string;
   proprietario?: string;
   nContratto?: string;
   inizioNoleggio?: string | null;
@@ -185,6 +190,9 @@ export interface GeneraContrattoPdaPayload {
 }
 
 export const mezziApi = {
+  /** Stessa azienda del gruppo su più mezzi (null = da indicare) */
+  bulkAzienda: (ids: string[], aziendaId: string | null) =>
+    api.put<{ aggiornati: number; errori: string[] }>('/mezzi/bulk/azienda', { ids, aziendaId }),
   list: (params?: Record<string, string>) => {
     const qs = params ? '?' + new URLSearchParams(params).toString() : '';
     return api.get<MezziListResponse>(`/mezzi${qs}`);
@@ -1332,3 +1340,12 @@ export interface ImportPalmariRiga {
 export interface ImportPalmariAnteprima { righe: ImportPalmariRiga[]; padroncini: { id: string; ragioneSociale: string }[]; tariffaSuggerita: number | null }
 export interface ImportPalmariRigaConferma { asset: string; modello?: string | null; imei?: string | null; autista?: string | null; padroncinoId?: string | null; dataInizio?: string | null }
 export interface ImportPalmariEsito { creati: number; aggiornati: number; assegnati: number; invariati: number; errori: number; esiti: { asset: string; esito: string; errore?: string }[] }
+
+// ─── Aziende del gruppo (a chi sono intestati i mezzi) ───────────────────────
+export interface AziendaGruppo { id: string; ragioneSociale: string; partitaIva: string | null; _count?: { mezzi: number } }
+export const aziendeApi = {
+  list: () => api.get<AziendaGruppo[]>('/aziende'),
+  create: (data: { ragioneSociale: string; partitaIva?: string }) => api.post<AziendaGruppo>('/aziende', data),
+  update: (id: string, data: { ragioneSociale?: string; partitaIva?: string }) => api.put<AziendaGruppo>(`/aziende/${id}`, data),
+  remove: (id: string) => api.delete<{ deleted: boolean }>(`/aziende/${id}`),
+};

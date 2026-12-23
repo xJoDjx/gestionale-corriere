@@ -34,6 +34,7 @@ const REGOLE: Record<string, Regola> = {
   users:              { rw: ['utenti'], r: ['log'] },
   search:             { rw: ['ricerca'] },
   'db-admin':         { rw: ['impostazioni'] },
+  aziende:            { rw: ['impostazioni'], r: ['flotta', 'dashboard', 'esportazione'] },
   // conta-doppi: le rotte "margini/..." sono della sezione Margini, le altre dell'Analisi spedizioni
   'conta-doppi':      { rw: ['analisi-spedizioni'] },
   'conta-doppi/margini': { rw: ['margini'] },

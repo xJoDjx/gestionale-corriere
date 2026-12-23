@@ -141,6 +141,9 @@ model Mezzo {
   targaRimorchio        String?             @map("targa_rimorchio")
   maggiorazioneRicarica Decimal?            @default(0) @map("maggiorazione_ricarica") @db.Decimal(5, 2)
   tipo_possesso         String              @default("NOLEGGIO")
+  /// Azienda del gruppo che ha il mezzo: proprietaria (PROPRIETA) o firmataria del contratto (NOLEGGIO)
+  aziendaId             String?             @map("azienda_id")
+  azienda               AziendaGruppo?      @relation(fields: [aziendaId], references: [id])
   societaNoleggio       String?             @map("societa_noleggio")
   p_iva_locatore        String?
   telefono_locatore     String?
@@ -769,4 +772,17 @@ model RegistroMezzo {
   @@index([padroncinoId])
   @@index([mese])
   @@map("registro_mezzi")
+}
+
+/// Aziende del gruppo (es. MEDITRANSPORT SUD, ESSEA): a chi è intestato un mezzo
+model AziendaGruppo {
+  id             String    @id @default(cuid())
+  ragioneSociale String    @map("ragione_sociale")
+  partitaIva     String?   @map("partita_iva")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  deletedAt      DateTime? @map("deleted_at")
+  mezzi          Mezzo[]
+
+  @@map("aziende_gruppo")
 }

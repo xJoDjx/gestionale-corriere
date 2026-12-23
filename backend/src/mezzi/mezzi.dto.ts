@@ -24,6 +24,8 @@ export class CreateMezzoDto {
 
   // ── Possesso ────────────────────────────────────────
   @IsString() @IsOptional() tipoPossesso?: string; // 'PROPRIETA' | 'NOLEGGIO'
+  /** Azienda del gruppo (proprietaria o firmataria del noleggio); stringa vuota = nessuna */
+  @IsString() @IsOptional() aziendaId?: string;
 
   // ── Noleggio — dati locatore ─────────────────────────
   // accetta sia "societaNoleggio" (nome reale schema) sia "proprietario" (alias frontend)

@@ -2,7 +2,8 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { api, mezziApi, padronciniApi, noteApi, documentiApi, auditApi, taskApi } from '../../lib/api';
+import { api, mezziApi, padronciniApi, noteApi, documentiApi, auditApi, taskApi, aziendeApi } from '../../lib/api';
+import type { AziendaGruppo } from '../../lib/api';
 import type { Mezzo, Padroncino, Nota, Documento, AuditLogEntry } from '../../lib/api';
 import { fmtDate, fmtEur, fmtNum } from '../../components/ds';
 import type { Tone } from '../../components/ds';
@@ -367,6 +368,8 @@ export default function DettaglioMezzo() {
   const navigate = useNavigate();
 
   const [mezzo,    setMezzo]    = useState<Mezzo | null>(null);
+  const [aziende,  setAziende]  = useState<AziendaGruppo[]>([]);
+  useEffect(() => { aziendeApi.list().then(setAziende).catch(() => setAziende([])); }, []);
   const [padroncini, setPadroncini] = useState<Padroncino[]>([]);
   const [loading,  setLoading]  = useState(true);
   const [saving,   setSaving]   = useState(false);
@@ -479,6 +482,7 @@ export default function DettaglioMezzo() {
         targa: form.targa, marca: form.marca, modello: form.modello, tipo: form.tipo,
         alimentazione: form.alimentazione, categoria: form.categoria,
         tipoPossesso: (form as any).tipoPossesso ?? undefined, stato: form.stato,
+        aziendaId: form.aziendaId ?? '',
         annoImmatricolazione: form.annoImmatricolazione ?? undefined,
         telaio: form.telaio ?? undefined, colore: form.colore ?? undefined,
         kmAttuali: form.kmAttuali ?? undefined,
@@ -653,6 +657,12 @@ export default function DettaglioMezzo() {
       <F l="Tipo">{sel('tipo', [['FURGONE', 'Furgone'], ['AUTOCARRO', 'Autocarro'], ['MOTOCICLO', 'Motociclo'], ['AUTOVETTURA', 'Autovettura'], ['SEMIRIMORCHIO', 'Semirimorchio']])}</F>
       <F l="Alimentazione">{sel('alimentazione', [['GASOLIO', 'Gasolio'], ['BENZINA', 'Benzina'], ['ELETTRICO', 'Elettrico'], ['IBRIDO', 'Ibrido'], ['GPL', 'GPL'], ['METANO', 'Metano']])}</F>
       <F l="Tipo possesso">{sel('tipoPossesso', [['NOLEGGIO', 'Noleggio / leasing'], ['PROPRIETA', 'Proprietà'], ['ESTERNO', 'Esterno / dipendente']], 'NOLEGGIO')}</F>
+      <F l={(form as any).tipoPossesso === 'PROPRIETA' ? 'Azienda proprietaria' : (form as any).tipoPossesso === 'ESTERNO' ? 'Azienda del gruppo' : 'Azienda firmataria'}>
+        <select className={`dm2-in dm2-sel${form.aziendaId ? '' : ' dm2-muted'}`} value={form.aziendaId ?? ''} onChange={e => set('aziendaId', e.target.value || null)}>
+          <option value="">{(form as any).tipoPossesso === 'ESTERNO' ? 'Nessuna' : 'Da indicare'}</option>
+          {aziende.map(a => <option key={a.id} value={a.id}>{a.ragioneSociale}</option>)}
+        </select>
+      </F>
       <F l="Marca">{txt('marca')}</F>
       <F l="Modello">{txt('modello')}</F>
       <F l="Anno immatricolazione">

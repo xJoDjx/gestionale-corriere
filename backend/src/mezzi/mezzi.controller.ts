@@ -79,6 +79,19 @@ export class MezziController {
     return this.service.duplica(id, userId);
   }
 
+  /** Assegna la stessa azienda del gruppo a più mezzi (aziendaId vuoto = da indicare) */
+  @Put('bulk/azienda')
+  async bulkAzienda(@Body() body: { ids: string[]; aziendaId: string | null }, @Request() req: any) {
+    if (!Array.isArray(body?.ids) || !body.ids.length) throw new BadRequestException('Nessun mezzo selezionato');
+    const userId: string = req.user?.id ?? 'system';
+    let aggiornati = 0; const errori: string[] = [];
+    for (const id of body.ids) {
+      try { await this.service.update(id, { aziendaId: body.aziendaId ?? '' } as UpdateMezzoDto, userId); aggiornati++; }
+      catch (e: any) { errori.push(`${id}: ${e?.message ?? e}`); }
+    }
+    return { aggiornati, errori };
+  }
+
   @Put(':id')
   update(@Param('id') id: string, @Body() dto: UpdateMezzoDto, @Request() req: any) {
     const userId: string = req.user?.id ?? 'system';
