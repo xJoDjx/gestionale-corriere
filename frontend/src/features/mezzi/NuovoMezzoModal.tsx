@@ -1,5 +1,7 @@
 // src/features/mezzi/NuovoMezzoModal.tsx
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { aziendeApi } from '../../lib/api';
+import type { AziendaGruppo } from '../../lib/api';
 import Modal from '../../components/ui/Modal';
 import './NuovoMezzoModal.css';
 
@@ -28,6 +30,8 @@ export interface NuovoMezzo {
   tipoPossesso: 'PROPRIETA' | 'NOLEGGIO' | 'ESTERNO';
   // Noleggio — locatore
   societaNoleggio: string;
+  /** Azienda del gruppo: proprietaria o firmataria del noleggio */
+  aziendaId: string;
   pIvaLocatore: string;
   telefonoLocatore: string;
   emailLocatore: string;
@@ -50,7 +54,7 @@ const EMPTY: NuovoMezzo = {
   categoria: 'DISTRIBUZIONE', annoImmatricolazione: '', telaio: '', colore: '',
   kmAttuali: '', kmAttualiAl: '', kmLimite: '',
   tipoPossesso: 'NOLEGGIO',
-  societaNoleggio: '', pIvaLocatore: '', telefonoLocatore: '', emailLocatore: '',
+  societaNoleggio: '', aziendaId: '', pIvaLocatore: '', telefonoLocatore: '', emailLocatore: '',
   riferimentoContratto: '',
   rataNoleggio: '', canoneNoleggio: '',
   inizioNoleggio: '', fineNoleggio: '',
@@ -67,6 +71,8 @@ function sectionNum(base: number, isNoleggio: boolean, afterNoleggio: boolean) {
 export default function NuovoMezzoModal({ open, onClose, onSave }: Props) {
   const [form, setForm] = useState<NuovoMezzo>(EMPTY);
   const [errors, setErrors] = useState<Partial<Record<keyof NuovoMezzo, string>>>({});
+  const [aziende, setAziende] = useState<AziendaGruppo[]>([]);
+  useEffect(() => { if (open) aziendeApi.list().then(setAziende).catch(() => setAziende([])); }, [open]);
 
   const set = (k: keyof NuovoMezzo, v: string) => {
     setForm((f) => ({ ...f, [k]: v }));
@@ -80,6 +86,8 @@ export default function NuovoMezzoModal({ open, onClose, onSave }: Props) {
     if (!form.modello.trim()) e.modello = 'Obbligatorio';
     if (form.tipoPossesso === 'NOLEGGIO' && !form.societaNoleggio.trim())
       e.societaNoleggio = 'Obbligatorio per i veicoli a noleggio';
+    if (form.tipoPossesso !== 'ESTERNO' && !form.aziendaId)
+      e.aziendaId = form.tipoPossesso === 'NOLEGGIO' ? 'Indica quale azienda ha firmato il contratto' : 'Indica quale azienda possiede il mezzo';
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -266,6 +274,26 @@ export default function NuovoMezzoModal({ open, onClose, onSave }: Props) {
             </div>
           </div>
         </div>
+
+        {!isEsterno && (
+          <div className="nm-section">
+            <div className="nm-section-body">
+              <div className="form-grid">
+                <div className="form-field span-2">
+                  <label className="form-label">
+                    {isNoleggio ? 'Azienda firmataria del contratto' : 'Azienda proprietaria'} <span className="req">*</span>
+                  </label>
+                  <select className={`form-input ${errors.aziendaId ? 'input-error' : ''}`} value={form.aziendaId}
+                    onChange={(e) => set('aziendaId', e.target.value)} style={{ fontWeight: 600 }}>
+                    <option value="">Scegli l'azienda…</option>
+                    {aziende.map((a) => <option key={a.id} value={a.id}>{a.ragioneSociale}</option>)}
+                  </select>
+                  {errors.aziendaId && <span className="field-error">{errors.aziendaId}</span>}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* ══════════════════════════════════════════
             SEZIONE 3 — CONTRATTO DI NOLEGGIO

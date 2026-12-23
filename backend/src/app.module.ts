@@ -1,3 +1,4 @@
+import { AziendeModule } from './aziende/aziende.controller';
 import { RegistroMezziModule } from './registro-mezzi/registro-mezzi.module';
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
@@ -49,6 +50,7 @@ import { TaskModule } from './task/task.module';
     CarteEniModule,
     TaskModule,
     RegistroMezziModule,
+    AziendeModule,
   ],
   providers: [
     // Guard JWT applicato globalmente a tutti gli endpoint.

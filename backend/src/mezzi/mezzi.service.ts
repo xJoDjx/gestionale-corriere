@@ -26,6 +26,7 @@ export class MezziService {
     }
     delete data.proprietario;
     delete data.nContratto;
+    if (data.aziendaId === '') data.aziendaId = null;
 
     // Converti date (camelCase ancora, prima del remap)
     const dateFields = [
@@ -108,6 +109,7 @@ export class MezziService {
             orderBy: { dataInizio: 'desc' },
             take: 1,
           },
+          azienda: { select: { id: true, ragioneSociale: true } },
         },
         orderBy: { [sortBy]: sortOrder },
         skip: (page - 1) * limit,
@@ -186,6 +188,7 @@ export class MezziService {
     const mezzo = await this.prisma.mezzo.findFirst({
       where: { id, deletedAt: null },
       include: {
+        azienda: { select: { id: true, ragioneSociale: true } },
         assegnazioni: {
           where: { deletedAt: null },
           include: { padroncino: { select: { id: true, ragioneSociale: true } } },
