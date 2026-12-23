@@ -69,6 +69,12 @@ export interface Mezzo {
   /** Azienda del gruppo: proprietaria (proprietà) o firmataria del contratto (noleggio) */
   aziendaId?: string | null;
   azienda?: { id: string; ragioneSociale: string } | null;
+  /** Vendita: valorizzati con "Vendi mezzo" (stato VENDUTO) */
+  venditaAcquirente?: string | null;
+  venditaPartitaIva?: string | null;
+  venditaData?: string | null;
+  venditaPrezzo?: number | string | null;
+  venditaNote?: string | null;
   marca: string;
   modello: string;
   tipo: string;
@@ -191,6 +197,9 @@ export interface GeneraContrattoPdaPayload {
 
 export const mezziApi = {
   /** Stessa azienda del gruppo su più mezzi (null = da indicare) */
+  vendi: (id: string, data: { acquirente: string; partitaIva?: string; data: string; prezzo?: number | null; note?: string }) =>
+    api.post<Mezzo>(`/mezzi/${id}/vendi`, data),
+  annullaVendita: (id: string) => api.post<Mezzo>(`/mezzi/${id}/annulla-vendita`, {}),
   bulkAzienda: (ids: string[], aziendaId: string | null) =>
     api.put<{ aggiornati: number; errori: string[] }>('/mezzi/bulk/azienda', { ids, aziendaId }),
   list: (params?: Record<string, string>) => {

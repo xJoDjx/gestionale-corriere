@@ -8,7 +8,7 @@ import { memoryStorage } from 'multer';
 import { Response } from 'express';
 import { MezziService } from './mezzi.service';
 import { ContrattiService } from './contratti.service';
-import { CreateMezzoDto, UpdateMezzoDto, QueryMezziDto, CreateAssegnazioneMezzoDto, GeneraContrattoPdaDto } from './mezzi.dto';
+import { CreateMezzoDto, UpdateMezzoDto, QueryMezziDto, CreateAssegnazioneMezzoDto, GeneraContrattoPdaDto, VendiMezzoDto } from './mezzi.dto';
 
 @Controller('mezzi')
 export class MezziController {
@@ -80,6 +80,16 @@ export class MezziController {
   }
 
   /** Assegna la stessa azienda del gruppo a più mezzi (aziendaId vuoto = da indicare) */
+  @Post(':id/vendi')
+  vendi(@Param('id') id: string, @Body() dto: VendiMezzoDto, @Request() req: any) {
+    return this.service.vendi(id, dto, req.user?.id ?? 'system');
+  }
+
+  @Post(':id/annulla-vendita')
+  annullaVendita(@Param('id') id: string, @Request() req: any) {
+    return this.service.annullaVendita(id, req.user?.id ?? 'system');
+  }
+
   @Put('bulk/azienda')
   async bulkAzienda(@Body() body: { ids: string[]; aziendaId: string | null }, @Request() req: any) {
     if (!Array.isArray(body?.ids) || !body.ids.length) throw new BadRequestException('Nessun mezzo selezionato');
