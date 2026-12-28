@@ -2,7 +2,7 @@
 // Componente riutilizzabile: mostra il log audit di una singola entità
 import { useState, useEffect, useCallback, Fragment } from 'react';
 import { api } from '../../lib/api';
-import { ENTITY_LABELS, AZIONE_LABELS, prettyField } from '../../lib/auditFormat';
+import { ENTITY_LABELS, AZIONE_LABELS, prettyField, formatAuditValue } from '../../lib/auditFormat';
 import { SearchBox, Empty, Th, Icon, useSort, C } from '../../components/ds';
 import './LogStorico2.css';
 
@@ -187,9 +187,8 @@ function fmtDate(d: string) {
 }
 
 function fmtVal(v: any) {
-  if (v == null) return <em>—</em>;
-  if (typeof v === 'object') return JSON.stringify(v);
-  const str = String(v);
+  const str = formatAuditValue(v);
+  if (str == null) return <em>—</em>;
   if (/^\d{4}-\d{2}-\d{2}T/.test(str)) return new Date(str).toLocaleDateString('it-IT');
   return str;
 }

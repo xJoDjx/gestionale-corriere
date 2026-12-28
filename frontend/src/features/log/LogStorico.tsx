@@ -4,7 +4,7 @@ import * as XLSX from 'xlsx';
 import { api } from '../../lib/api';
 import {
   type AuditEntry, ENTITY_LABELS, AZIONE_LABELS,
-  getHumanReadableDescription, fmtDate, prettyField,
+  getHumanReadableDescription, fmtDate, prettyField, formatAuditValue,
 } from '../../lib/auditFormat';
 import './LogStorico.css';
 import './LogStorico2.css';
@@ -53,8 +53,8 @@ function DiffViewer({ prima, dopo }: { prima: any; dopo: any }) {
   if (changed.length === 0) return <span className="ds-cardsub">Nessuna variazione rilevata</span>;
 
   const fmtVal = (v: any) => {
-    if (v == null) return <em>—</em>;
-    const s = String(v);
+    const s = formatAuditValue(v);
+    if (s == null) return <em>—</em>;
     // Date ISO
     if (s.match(/^\d{4}-\d{2}-\d{2}T/)) return new Date(s).toLocaleDateString('it-IT');
     return s;
