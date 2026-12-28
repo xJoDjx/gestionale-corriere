@@ -1,8 +1,9 @@
-// Stampa della scheda automezzo (consegna / riconsegna) con spazi per le firme.
+// Stampa della scheda automezzo (consegna / riconsegna), sullo stile della scheda cartacea:
+// dati, disegno del mezzo con i punti dei danni numerati, elenco danni, pulizia, pneumatici, documenti, note e firme.
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import type { SchedaMezzo } from '../../lib/api';
-import { DOTAZIONI, livelloLabel, totaleFranchigie } from './schedeMezzoCostanti';
+import type { SchedaMezzo, VistaMezzo } from '../../lib/api';
+import { DOTAZIONI, PULIZIA, PNEUMATICI, VISTE, livelloLabel, totaleFranchigie, vistaLabel, fmtDataOra } from './schedeMezzoCostanti';
 
 const eur = (n: number) => n.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
 const dt = (d?: string | null) => (d ? new Date(d).toLocaleDateString('it-IT') : '');
@@ -15,91 +16,173 @@ export interface DatiMezzoPdf {
   azienda?: string | null;
 }
 
-/** Restituisce il PDF; `foto` sono immagini già caricate come data URL (facoltative). */
-export function generaPdfScheda(s: SchedaMezzo, m: DatiMezzoPdf, foto: { nome: string; dataUrl: string; w: number; h: number }[] = []) {
+type Foto = { nome: string; dataUrl: string; w: number; h: number };
+
+const cacheImg = new Map<string, Promise<string>>();
+function imgDataUrl(src: string): Promise<string> {
+  if (!cacheImg.has(src)) {
+    cacheImg.set(src, fetch(src).then(r => r.blob()).then(b => new Promise<string>((res, rej) => {
+      const fr = new FileReader(); fr.onload = () => res(fr.result as string); fr.onerror = rej; fr.readAsDataURL(b);
+    })));
+  }
+  return cacheImg.get(src)!;
+}
+
+const COLORI: Record<string, [number, number, number]> = { nuovo: [220, 38, 38], gia: [113, 113, 122], cons: [37, 99, 235] };
+
+/** Scheda compilata; con `vuota` stampa il modulo da compilare a mano. `foto` vanno in fondo. */
+export async function generaPdfScheda(s: SchedaMezzo | null, m: DatiMezzoPdf, foto: Foto[] = []) {
+  const vuota = !s;
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const W = 210, M = 14;
-  const consegna = s.tipo === 'CONSEGNA';
+  const riconsegna = s?.tipo === 'RICONSEGNA';
+  const danni = s?.danni ?? [];
 
-  doc.setFont('helvetica', 'bold'); doc.setFontSize(16);
-  doc.text(consegna ? 'Scheda di consegna automezzo' : 'Scheda di riconsegna automezzo', M, 18);
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(15);
+  doc.text('SCHEDA AUTOMEZZO', W / 2, 15, { align: 'center' });
   doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(90);
-  if (m.azienda) doc.text(m.azienda, W - M, 18, { align: 'right' });
+  doc.text(vuota ? 'Consegna  [   ]        Riconsegna  [   ]' : riconsegna ? 'Riconsegna del mezzo' : 'Consegna del mezzo', W / 2, 20.5, { align: 'center' });
+  if (m.azienda) { doc.setFontSize(8.5); doc.text(m.azienda, W - M, 12, { align: 'right' }); }
   doc.setTextColor(0);
 
+  const v = (x?: string | number | null) => (vuota ? '' : x == null || x === '' ? '—' : String(x));
   autoTable(doc, {
     startY: 24, theme: 'grid', margin: { left: M, right: M },
-    styles: { fontSize: 9.5, cellPadding: 2.2 },
-    columnStyles: { 0: { fontStyle: 'bold', cellWidth: 34, fillColor: [244, 244, 245] }, 2: { fontStyle: 'bold', cellWidth: 34, fillColor: [244, 244, 245] } },
+    styles: { fontSize: 9, cellPadding: 1.8, minCellHeight: vuota ? 7 : 0 },
+    columnStyles: { 0: { fontStyle: 'bold', cellWidth: 30, fillColor: [244, 244, 245] }, 2: { fontStyle: 'bold', cellWidth: 30, fillColor: [244, 244, 245] } },
     body: [
-      ['Targa', m.targa, 'Data', dt(s.data)],
-      ['Veicolo', [m.marca, m.modello].filter(Boolean).join(' ') || '—', consegna ? 'Consegnato a' : 'Riconsegnato da', s.padroncino?.ragioneSociale ?? '—'],
-      ['Autista', s.autista || '—', 'Km', s.km != null ? s.km.toLocaleString('it-IT') : '—'],
-      [m.elettrico ? 'Batteria' : 'Carburante', livelloLabel(s.carburante) || '—', 'Compilata da', s.compilataDa || '—'],
+      ['Automezzo targato', m.targa + ([m.marca, m.modello].filter(Boolean).length ? `  ·  ${[m.marca, m.modello].filter(Boolean).join(' ')}` : ''), 'Data', v(dt(s?.data))],
+      [riconsegna ? 'Riconsegnato da' : 'Consegnato a', v(s?.padroncino?.ragioneSociale), 'Autista', v(s?.autista)],
+      ['Km', v(s?.km != null ? s.km.toLocaleString('it-IT') : null), m.elettrico ? 'Batteria' : 'Carburante', vuota ? 'Vuoto  1/4  1/2  3/4  Pieno' : v(livelloLabel(s?.carburante))],
     ],
   });
-
   let y = (doc as any).lastAutoTable.finalY + 6;
-  const dot = s.dotazioni ?? {};
-  const voci = DOTAZIONI.filter(d => !d.soloElettrico || m.elettrico);
-  if (Object.keys(dot).length) {
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text('Dotazioni', M, y); y += 2;
-    const righe: string[][] = [];
-    for (let i = 0; i < voci.length; i += 2) {
-      const r = [voci[i], voci[i + 1]].filter(Boolean).flatMap(v => [v.label, dot[v.key] ? 'Sì' : 'No']);
-      while (r.length < 4) r.push('');
-      righe.push(r);
-    }
-    autoTable(doc, {
-      startY: y, theme: 'grid', margin: { left: M, right: M }, styles: { fontSize: 9, cellPadding: 1.8 },
-      columnStyles: { 1: { cellWidth: 16, halign: 'center' }, 3: { cellWidth: 16, halign: 'center' } },
-      body: righe,
-    });
-    y = (doc as any).lastAutoTable.finalY + 6;
-  }
 
-  doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text('Danni rilevati', M, y); y += 2;
-  autoTable(doc, {
-    startY: y, theme: 'grid', margin: { left: M, right: M }, styles: { fontSize: 9, cellPadding: 2 },
-    headStyles: { fillColor: [39, 39, 42] },
-    head: [['Zona', 'Descrizione', 'Stato', 'Franchigia']],
-    columnStyles: { 0: { cellWidth: 36 }, 2: { cellWidth: 28 }, 3: { cellWidth: 26, halign: 'right' } },
-    body: s.danni.length
-      ? s.danni.map(d => [d.zona, d.descrizione, d.preesistente ? 'Già presente' : (consegna ? 'Presente' : 'Nuovo'),
-          !d.preesistente && d.franchigia != null && d.franchigia !== '' ? eur(Number(d.franchigia)) : ''])
-      : [[{ content: 'Nessun danno rilevato', colSpan: 4, styles: { halign: 'center', textColor: 110 } }]],
-    foot: !consegna && totaleFranchigie(s.danni) > 0
-      ? [[{ content: 'Totale franchigie da addebitare', colSpan: 3, styles: { halign: 'right' } }, { content: eur(totaleFranchigie(s.danni)), styles: { halign: 'right' } }]]
-      : undefined,
-    footStyles: { fillColor: [254, 242, 242], textColor: [153, 27, 27], fontStyle: 'bold' },
+  // ── disegno del mezzo ──
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5);
+  doc.text("Stato dell'automezzo", W / 2, y, { align: 'center' }); y += 3;
+  const gap = 4;
+  const L = (W - 2 * M - 2 * gap) / (1 + 0.444 + 0.424);
+  const colW = { sx: L, mid: L * 0.444, dx: L * 0.424 };
+  const pos: Record<VistaMezzo, { x: number; y: number; w: number; h: number }> = {} as any;
+  const vi = (k: VistaMezzo) => VISTE.find(x => x.key === k)!;
+  const place = (k: VistaMezzo, x: number, yy: number, w: number) => { const q = vi(k); pos[k] = { x, y: yy, w, h: w * q.h / q.w }; };
+  place('destro', M, y, colW.sx);
+  place('sinistro', M, pos.destro.y + pos.destro.h + 3, colW.sx);
+  place('alto', M + colW.sx + gap, y, colW.mid);
+  place('posteriore', M + colW.sx + colW.mid + 2 * gap, y, colW.dx);
+  place('anteriore', M + colW.sx + colW.mid + 2 * gap, pos.posteriore.y + pos.posteriore.h + 3, colW.dx);
+  for (const q of VISTE) {
+    try { doc.addImage(await imgDataUrl(q.img), 'PNG', pos[q.key].x, pos[q.key].y, pos[q.key].w, pos[q.key].h); } catch { /* immagine non disponibile */ }
+  }
+  danni.forEach((d, i) => {
+    if (!d.vista || d.x == null || d.y == null || !pos[d.vista]) return;
+    const p = pos[d.vista];
+    const cx = p.x + d.x * p.w, cy = p.y + d.y * p.h;
+    const col = COLORI[!riconsegna ? 'cons' : d.preesistente ? 'gia' : 'nuovo'];
+    doc.setFillColor(...col); doc.setDrawColor(255); doc.setLineWidth(0.5);
+    doc.circle(cx, cy, 2.3, 'FD');
+    doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(7);
+    doc.text(String(i + 1), cx, cy + 0.9, { align: 'center' });
   });
-  y = (doc as any).lastAutoTable.finalY + 6;
-
-  if (s.note) {
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.text('Note', M, y); y += 5;
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5);
-    const lines = doc.splitTextToSize(s.note, W - 2 * M);
-    doc.text(lines, M, y); y += lines.length * 4.5 + 4;
+  doc.setTextColor(0); doc.setLineWidth(0.2);
+  y = Math.max(pos.sinistro.y + pos.sinistro.h, pos.alto.y + pos.alto.h, pos.anteriore.y + pos.anteriore.h) + 4;
+  if (!vuota && danni.some(d => d.vista)) {
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(100);
+    const leg = riconsegna ? 'Rosso: danno nuovo · Grigio: già presente' : 'Blu: danno presente alla consegna';
+    doc.text(leg, W - M, y - 1, { align: 'right' }); doc.setTextColor(0); y += 2;
   }
 
-  // firme
-  if (y > 255) { doc.addPage(); y = 20; }
-  y = Math.max(y + 6, 250);
-  doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setDrawColor(120);
-  const colW = (W - 2 * M - 16) / 2;
-  doc.text(consegna ? 'Firma di chi riceve il mezzo' : 'Firma di chi riconsegna il mezzo', M, y);
-  doc.text('Firma per l\'azienda', M + colW + 16, y);
-  doc.line(M, y + 14, M + colW, y + 14);
-  doc.line(M + colW + 16, y + 14, W - M, y + 14);
-  doc.setFontSize(8); doc.setTextColor(110);
-  doc.text('Il firmatario conferma lo stato del mezzo e i danni indicati in questa scheda.', M, y + 21);
+  // ── danni ──
+  if (vuota) {
+    autoTable(doc, {
+      startY: y, theme: 'grid', margin: { left: M, right: M }, styles: { fontSize: 8.5, cellPadding: 1.6, minCellHeight: 7 },
+      headStyles: { fillColor: [39, 39, 42] },
+      head: [['#', 'Zona', 'Danno', 'Già presente', 'Franchigia']],
+      columnStyles: { 0: { cellWidth: 8 }, 1: { cellWidth: 30 }, 3: { cellWidth: 24 }, 4: { cellWidth: 24 } },
+      body: Array.from({ length: 5 }, () => ['', '', '', '', '']),
+    });
+    y = (doc as any).lastAutoTable.finalY + 5;
+  } else {
+    autoTable(doc, {
+      startY: y, theme: 'grid', margin: { left: M, right: M }, styles: { fontSize: 8.5, cellPadding: 1.6 },
+      headStyles: { fillColor: [39, 39, 42] },
+      head: [['#', 'Zona', 'Nota', 'Inserito il', 'Stato', ...(riconsegna ? ['Franchigia'] : [])]],
+      columnStyles: { 0: { cellWidth: 8, halign: 'center' }, 1: { cellWidth: 27 }, 3: { cellWidth: 27 }, 4: { cellWidth: 22 }, 5: { cellWidth: 22, halign: 'right' } },
+      body: danni.length
+        ? danni.map((d, i) => [d.vista ? String(i + 1) : '–', d.vista ? vistaLabel(d.vista) : d.zona, d.descrizione, fmtDataOra(d.inseritoIl),
+            !riconsegna ? 'Presente' : d.preesistente ? 'Già presente' : 'Nuovo',
+            ...(riconsegna ? [!d.preesistente && d.franchigia != null && d.franchigia !== '' ? eur(Number(d.franchigia)) : ''] : [])])
+        : [[{ content: 'Nessun danno rilevato', colSpan: riconsegna ? 6 : 5, styles: { halign: 'center', textColor: 110 } }]],
+      foot: riconsegna && totaleFranchigie(danni) > 0
+        ? [[{ content: 'Totale franchigie da addebitare', colSpan: 5, styles: { halign: 'right' } }, { content: eur(totaleFranchigie(danni)), styles: { halign: 'right' } }]]
+        : undefined,
+      footStyles: { fillColor: [254, 242, 242], textColor: [153, 27, 27], fontStyle: 'bold' },
+    });
+    y = (doc as any).lastAutoTable.finalY + 5;
+  }
+
+  // ── note ──
+  if (y > 230) { doc.addPage(); y = 18; }
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.text('Note', M, y); y += 4.5;
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+  if (s?.note) {
+    const lines = doc.splitTextToSize(s.note, W - 2 * M);
+    doc.text(lines, M, y); y += lines.length * 4.2 + 3;
+  } else {
+    doc.setDrawColor(150);
+    for (let i = 0; i < (vuota ? 3 : 1); i++) { y += 6; doc.line(M, y, W - M, y); }
+    y += 5;
+  }
+
+  // ── pulizia, pneumatici, documenti ──
+  if (y > 235) { doc.addPage(); y = 18; }
+  const box = (x: number, yy: number, on: boolean) => {
+    doc.setDrawColor(60); doc.setLineWidth(0.3); doc.roundedRect(x, yy - 3.3, 5.5, 4, 0.8, 0.8, 'S');
+    if (on) { doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.text('X', x + 2.75, yy - 0.2, { align: 'center' }); doc.setFont('helvetica', 'normal'); }
+  };
+  const riga = (titolo: string, voci: { label: string; on: boolean }[]) => {
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.text(titolo, M, y);
+    let x = M + 40;
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+    for (const vv of voci) {
+      doc.text(vv.label, x, y); x += doc.getTextWidth(vv.label) + 2; box(x, y, vv.on); x += 11;
+    }
+    y += 7;
+  };
+  riga('Stato di pulizia', PULIZIA.map(p => ({ label: p.label, on: s?.pulizia === p.v })));
+  riga('Stato pneumatici', PNEUMATICI.map(p => ({ label: p.label, on: s?.pneumatici === p.v })));
+  const dot = s?.dotazioni ?? {};
+  const voci = DOTAZIONI.filter(d => !d.soloElettrico || m.elettrico);
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(9.5); doc.text('Documenti e dotazioni', M, y); y += 5.5;
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
+  const cw = (W - 2 * M) / 3;
+  voci.forEach((d, i) => {
+    const cx = M + (i % 3) * cw, cy = y + Math.floor(i / 3) * 6.5;
+    box(cx, cy, !!dot[d.key]); doc.text(d.label, cx + 7.5, cy);
+  });
+  y += Math.ceil(voci.length / 3) * 6.5;
+  doc.text(`Nr. lucchetti in dotazione: ${s?.nLucchetti != null ? s.nLucchetti : vuota ? '______' : '—'}`, M, y); y += 4;
+  if (!vuota && s?.compilataDa) { doc.setTextColor(100); doc.text(`Compilata da ${s.compilataDa}`, W - M, y - 4, { align: 'right' }); doc.setTextColor(0); }
+
+  // ── firme ──
+  if (y + 6 > 274) { doc.addPage(); y = 20; }
+  else y = Math.min(274, Math.max(y + 6, 262));
+  doc.setFontSize(9); doc.setDrawColor(120);
+  const fw = (W - 2 * M - 16) / 2;
+  doc.text(vuota ? 'Firma del padroncino / autista' : riconsegna ? 'Firma di chi riconsegna il mezzo' : 'Firma di chi riceve il mezzo', M, y);
+  doc.text("Firma per l'azienda", M + fw + 16, y);
+  doc.line(M, y + 12, M + fw, y + 12);
+  doc.line(M + fw + 16, y + 12, W - M, y + 12);
+  doc.setFontSize(7.5); doc.setTextColor(110);
+  doc.text('Il firmatario conferma lo stato del mezzo e i danni indicati in questa scheda.', M, y + 18);
   doc.setTextColor(0);
 
-  // foto
+  // ── foto ──
   if (foto.length) {
     doc.addPage();
     doc.setFont('helvetica', 'bold'); doc.setFontSize(12);
-    doc.text(`Foto · ${m.targa} · ${dt(s.data)}`, M, 16);
+    doc.text(`Foto · ${m.targa} · ${dt(s?.data)}`, M, 16);
     const cellW = (W - 2 * M - 6) / 2, cellH = 78;
     let fx = 0, fy = 22;
     for (const f of foto) {
@@ -116,6 +199,8 @@ export function generaPdfScheda(s: SchedaMezzo, m: DatiMezzoPdf, foto: { nome: s
     }
   }
 
-  const nome = `Scheda ${consegna ? 'consegna' : 'riconsegna'} ${m.targa} ${dt(s.data).replace(/\//g, '-')}.pdf`;
+  const nome = vuota
+    ? `Scheda automezzo ${m.targa} (da compilare).pdf`
+    : `Scheda ${riconsegna ? 'riconsegna' : 'consegna'} ${m.targa} ${dt(s!.data).replace(/\//g, '-')}.pdf`;
   doc.save(nome);
 }
