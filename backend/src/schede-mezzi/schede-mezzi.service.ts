@@ -9,6 +9,53 @@ const INCLUDE = {
   danni: { orderBy: { ordine: 'asc' as const } },
 };
 
+const VISTE: Record<string, string> = { destro: 'Lato destro', sinistro: 'Lato sinistro', alto: "Dall'alto", posteriore: 'Posteriore', anteriore: 'Anteriore' };
+const DOTAZIONI: Record<string, string> = {
+  libretto: 'Carta di circolazione', assicurazione: 'Tagliando assicurativo', lucchetti: 'Lucchetti idonei', chiavi: 'Chiavi',
+  chiaviScorta: 'Chiavi di scorta', triangolo: 'Triangolo', giubbotto: 'Giubbotto', ruotaScorta: 'Ruota di scorta / kit',
+  cric: 'Cric', cartaCarburante: 'Carta carburante', cavoRicarica: 'Cavo di ricarica',
+};
+const LIVELLI: Record<number, string> = { 0: 'Vuoto', 25: '1/4', 50: '1/2', 75: '3/4', 100: 'Pieno' };
+const PULIZIA: Record<string, string> = { BUONO: 'Buono', MEDIO: 'Medio', PESSIMO: 'Pessimo' };
+const PNEUMATICI: Record<string, string> = { BUONI: 'Buoni', MEDI: 'Stato medio', DA_SOSTITUIRE: 'Usurati da sostituire' };
+const eur = (n: number) => n.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+
+/**
+ * Versione leggibile della scheda per lo storico modifiche: solo testi, così il confronto
+ * prima/dopo mostra cosa è cambiato davvero (i danni vengono ricreati a ogni salvataggio
+ * e i loro id cambierebbero sempre). Le foto collegate ai punti non contano come modifica.
+ */
+function riepilogo(s: any) {
+  const riconsegna = s.tipo === 'RICONSEGNA';
+  const danni: any[] = s.danni ?? [];
+  const franchigie = danni.reduce((t, d) => t + (!d.preesistente && d.franchigia != null ? Number(d.franchigia) : 0), 0);
+  const dot = (s.dotazioni ?? {}) as Record<string, boolean>;
+  return {
+    scheda: riconsegna ? 'Riconsegna' : 'Consegna',
+    targa: s.mezzo?.targa ?? null,
+    data: s.data instanceof Date ? s.data.toISOString() : s.data,
+    padroncinoNome: s.padroncino?.ragioneSociale ?? null,
+    autista: s.autista ?? null,
+    km: s.km ?? null,
+    carburante: s.carburante != null ? (LIVELLI[s.carburante] ?? `${s.carburante}%`) : null,
+    pulizia: s.pulizia ? PULIZIA[s.pulizia] ?? s.pulizia : null,
+    pneumatici: s.pneumatici ? PNEUMATICI[s.pneumatici] ?? s.pneumatici : null,
+    nLucchetti: s.nLucchetti ?? null,
+    dotazioni: Object.keys(dot).filter((k) => dot[k]).map((k) => DOTAZIONI[k] ?? k).join(', ') || null,
+    nDanni: danni.length,
+    danni: danni.length
+      ? danni.map((d, i) => {
+          const n = d.vista ? `${i + 1}. ${VISTE[d.vista] ?? d.vista}` : `– ${d.zona}`;
+          const stato = !riconsegna ? '' : d.preesistente ? ' (c\'era già)' : d.franchigia != null ? ` (nuovo, franchigia ${eur(Number(d.franchigia))})` : ' (nuovo)';
+          return `${n}: ${d.descrizione || 'senza nota'}${stato}`;
+        }).join(' · ')
+      : null,
+    franchigie: riconsegna && franchigie > 0 ? eur(franchigie) : null,
+    note: s.note ?? null,
+    compilataDa: s.compilataDa ?? null,
+  };
+}
+
 /** Tipo dei documenti (foto e allegati) collegati a una scheda */
 export const ENTITY_SCHEDA = 'scheda_mezzo';
 
@@ -88,7 +135,7 @@ export class SchedeMezziService {
       data: { ...base, mezzoId: dto.mezzoId, danni: { create: danni } },
       include: INCLUDE,
     });
-    await this.audit.log({ userId, entityType: 'scheda_mezzo', entityId: s.id, azione: 'CREATE', dataDopo: s as any });
+    await this.audit.log({ userId, entityType: 'scheda_mezzo', entityId: s.id, azione: 'CREATE', dataDopo: riepilogo(s) as any });
     return s;
   }
 
@@ -99,14 +146,18 @@ export class SchedeMezziService {
       await tx.dannoScheda.deleteMany({ where: { schedaId: id } });
       return tx.schedaMezzo.update({ where: { id }, data: { ...base, danni: { create: danni } }, include: INCLUDE });
     });
-    await this.audit.log({ userId, entityType: 'scheda_mezzo', entityId: id, azione: 'UPDATE', dataPrima: prima as any, dataDopo: s as any });
+    const rPrima = riepilogo(prima), rDopo = riepilogo(s);
+    // nessuna modifica visibile (es. solo foto collegate ai punti subito dopo il salvataggio): non serve una voce nello storico
+    if (JSON.stringify(rPrima) !== JSON.stringify(rDopo)) {
+      await this.audit.log({ userId, entityType: 'scheda_mezzo', entityId: id, azione: 'UPDATE', dataPrima: rPrima as any, dataDopo: rDopo as any });
+    }
     return s;
   }
 
   async remove(id: string, userId: string) {
     const prima = await this.findOne(id);
     await this.prisma.schedaMezzo.update({ where: { id }, data: { deletedAt: new Date() } });
-    await this.audit.log({ userId, entityType: 'scheda_mezzo', entityId: id, azione: 'DELETE', dataPrima: prima as any });
+    await this.audit.log({ userId, entityType: 'scheda_mezzo', entityId: id, azione: 'DELETE', dataPrima: riepilogo(prima) as any });
     return { ok: true };
   }
 }

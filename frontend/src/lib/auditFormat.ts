@@ -31,6 +31,10 @@ export const ENTITY_LABELS: Record<string, string> = {
   assegnazione_codice_autista: '🔗 Ass. Autista',
   utente: '🔑 Utente',
   registro_mezzo: '🧾 Verbale/addebito',
+  scheda_mezzo: '📝 Scheda mezzo',
+  carta_eni: '⛽ Carta ENI',
+  assegnazione_carta_eni: '🔗 Ass. Carta ENI',
+  azienda_gruppo: '🏢 Azienda del gruppo',
 };
 
 export const AZIONE_COLORS: Record<string, string> = {
@@ -164,7 +168,28 @@ const FIELD_LABELS: Record<string, string> = {
   societaNoleggio: 'società noleggio', alimentazione: 'alimentazione',
   scadenzaAssicurazione: 'scad. assicurazione', scadenzaRevisione: 'scad. revisione',
   scadenzaBollo: 'scad. bollo', scadenzaTagliando: 'scad. tagliando', scadenzaTachigrafo: 'scad. tachigrafo',
+  // schede automezzo
+  scheda: 'scheda', padroncinoNome: 'padroncino', autista: 'autista', carburante: 'carburante / batteria',
+  pulizia: 'pulizia', pneumatici: 'pneumatici', nLucchetti: 'nr. lucchetti', dotazioni: 'documenti e dotazioni',
+  nDanni: 'n. danni', danni: 'danni', franchigie: 'franchigie', compilataDa: 'compilata da', data: 'data',
 };
+
+/** Valore leggibile per il confronto prima/dopo (anche liste e oggetti, es. i danni delle schede) */
+export function formatAuditValue(v: any): string | null {
+  if (v == null || v === '') return null;
+  if (typeof v === 'boolean') return v ? 'Sì' : 'No';
+  const uno = (x: any): string => {
+    if (x == null) return '';
+    if (typeof x !== 'object') return String(x);
+    if (x.zona !== undefined || x.descrizione !== undefined) {
+      return `${x.zona ?? ''}${x.descrizione ? `: ${x.descrizione}` : ''}${x.preesistente ? " (c'era già)" : ''}${x.franchigia != null && x.franchigia !== '' ? ` (${euro(x.franchigia)})` : ''}`;
+    }
+    return x.ragioneSociale ?? x.nome ?? x.targa ?? x.codice ?? JSON.stringify(x);
+  };
+  if (Array.isArray(v)) return v.length ? v.map(uno).join(' · ') : '—';
+  if (typeof v === 'object') return uno(v);
+  return String(v);
+}
 
 export function prettyField(k: string): string {
   return FIELD_LABELS[k] ?? k;
@@ -515,6 +540,20 @@ export function getHumanReadableDescription(entry: AuditEntry, opts?: { hideIden
       const dataF = d?.dataFine ? new Date(d.dataFine).toLocaleDateString('it-IT') : '';
       return `${codice}Fine assegnazione con ${ragSoc}${dataF ? ` (al ${dataF})` : ''}`;
     }
+  }
+
+  // ─── SCHEDE AUTOMEZZO (consegna / riconsegna) ───────
+  if (entry.entityType === 'scheda_mezzo') {
+    // voci nuove: riepilogo leggibile; voci vecchie: oggetto completo della scheda
+    const tipo = d?.scheda ? String(d.scheda).toLowerCase() : d?.tipo === 'RICONSEGNA' ? 'riconsegna' : d?.tipo === 'CONSEGNA' ? 'consegna' : '';
+    const targa = d?.targa ?? d?.mezzo?.targa ?? '';
+    const data = d?.data ? new Date(d.data).toLocaleDateString('it-IT') : '';
+    const pad = d?.padroncinoNome ?? d?.padroncino?.ragioneSociale ?? '';
+    const nDanni = d?.nDanni ?? (Array.isArray(d?.danni) ? d.danni.length : null);
+    const corpo = `scheda${tipo ? ` di ${tipo}` : ''}${targa ? ` ${targa}` : ''}${data ? ` del ${data}` : ''}${pad ? ` — ${pad}` : ''}`;
+    const extra = entry.azione === 'DELETE' ? '' : [nDanni != null ? `${nDanni} dann${nDanni === 1 ? 'o' : 'i'}` : '', d?.franchigie ? `franchigie ${d.franchigie}` : ''].filter(Boolean).join(', ');
+    const verbo = entry.azione === 'CREATE' ? 'Creata' : entry.azione === 'DELETE' ? 'Eliminata' : 'Modificata';
+    return `${verbo} ${corpo}${extra ? ` · ${extra}` : ''}`;
   }
 
   // ─── ASSEGNAZIONI ────────────────────────────────────
