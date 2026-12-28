@@ -1361,3 +1361,61 @@ export const aziendeApi = {
   update: (id: string, data: { ragioneSociale?: string; partitaIva?: string }) => api.put<AziendaGruppo>(`/aziende/${id}`, data),
   remove: (id: string) => api.delete<{ deleted: boolean }>(`/aziende/${id}`),
 };
+
+// ─── SCHEDE AUTOMEZZO (consegna / riconsegna) ─────────
+export type TipoSchedaMezzo = 'CONSEGNA' | 'RICONSEGNA';
+
+export interface DannoScheda {
+  id?: string;
+  zona: string;
+  descrizione: string;
+  /** già presente prima (es. alla consegna): non si addebita */
+  preesistente: boolean;
+  franchigia?: number | string | null;
+}
+
+export interface SchedaMezzo {
+  id: string;
+  mezzoId: string;
+  tipo: TipoSchedaMezzo;
+  data: string;
+  padroncinoId?: string | null;
+  padroncino?: { id: string; ragioneSociale: string } | null;
+  mezzo?: { id: string; targa: string; marca?: string | null; modello?: string | null };
+  autista?: string | null;
+  km?: number | null;
+  /** livello carburante / batteria in % */
+  carburante?: number | null;
+  dotazioni?: Record<string, boolean> | null;
+  note?: string | null;
+  compilataDa?: string | null;
+  danni: DannoScheda[];
+  nAllegati?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SalvaSchedaMezzoPayload {
+  mezzoId: string;
+  tipo: TipoSchedaMezzo;
+  data: string;
+  padroncinoId?: string | null;
+  autista?: string | null;
+  km?: number | null;
+  carburante?: number | null;
+  dotazioni?: Record<string, boolean> | null;
+  note?: string | null;
+  compilataDa?: string | null;
+  danni: { zona: string; descrizione: string; preesistente: boolean; franchigia: number | null }[];
+}
+
+/** Documenti (foto e allegati) collegati a una scheda */
+export const ENTITY_SCHEDA_MEZZO = 'scheda_mezzo';
+
+export const schedeMezziApi = {
+  list: (mezzoId: string) => api.get<SchedaMezzo[]>(`/schede-mezzi?mezzoId=${encodeURIComponent(mezzoId)}`),
+  get: (id: string) => api.get<SchedaMezzo>(`/schede-mezzi/${id}`),
+  create: (data: SalvaSchedaMezzoPayload) => api.post<SchedaMezzo>('/schede-mezzi', data),
+  update: (id: string, data: SalvaSchedaMezzoPayload) => api.put<SchedaMezzo>(`/schede-mezzi/${id}`, data),
+  remove: (id: string) => api.delete<{ ok: boolean }>(`/schede-mezzi/${id}`),
+};

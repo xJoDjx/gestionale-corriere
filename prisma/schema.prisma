@@ -170,7 +170,7 @@ model Mezzo {
   venditaAcquirente     String?             @map("vendita_acquirente")
   venditaPartitaIva     String?             @map("vendita_partita_iva")
   venditaData           DateTime?           @map("vendita_data")
-  venditaPrezzo         Decimal?            @map("vendita_prezzo") @db.Decimal(10, 2)  // imponibile
+  venditaPrezzo         Decimal?            @map("vendita_prezzo") @db.Decimal(10, 2) // imponibile
   venditaIvaPerc        Decimal?            @map("vendita_iva_perc") @db.Decimal(5, 2)
   venditaNote           String?             @map("vendita_note")
   createdAt             DateTime            @default(now()) @map("created_at")
@@ -180,6 +180,7 @@ model Mezzo {
   manutenzioni          Manutenzione[]
   ricariche             RicaricaElettrica[]
   registro              RegistroMezzo[]
+  schede                SchedaMezzo[]
 
   @@index([stato])
   @@index([categoria])
@@ -237,6 +238,7 @@ model Padroncino {
   carteEni                CartaEni[]
   assegnazioniCarteEni    AssegnazioneCartaEni[]
   registro                RegistroMezzo[]
+  schedeMezzi             SchedaMezzo[]
 
   @@index([deletedAt])
   @@map("padroncini")
@@ -541,24 +543,24 @@ model RicaricaElettrica {
 // Anagrafica: 1 carta Eni → 1 utilizzatore (testo libero, con eventuale
 // collegamento opzionale a un Padroncino per riferimento/fatturazione futura).
 model CartaEni {
-  id            String                @id @default(cuid())
-  numeroCarta   String                @unique @map("numero_carta")
-  utilizzatore  String?
-  padroncinoId  String?               @map("padroncino_id")
-  targaAbituale String?               @map("targa_abituale")
+  id                String                 @id @default(cuid())
+  numeroCarta       String                 @unique @map("numero_carta")
+  utilizzatore      String?
+  padroncinoId      String?                @map("padroncino_id")
+  targaAbituale     String?                @map("targa_abituale")
   /// PIN della carta (visibile solo a chi ha accesso alla sezione Carte ENI)
-  pin           String?
-  attiva        Boolean               @default(true)
+  pin               String?
+  attiva            Boolean                @default(true)
   /// Carta dismessa (es. fine noleggio del mezzo): resta con lo storico ma esce dalla lista delle attive
-  dismessaIl        DateTime?         @map("dismessa_il")
-  motivoDismissione String?           @map("motivo_dismissione")
-  note          String?
-  createdAt     DateTime              @default(now()) @map("created_at")
-  updatedAt     DateTime              @updatedAt @map("updated_at")
-  deletedAt     DateTime?             @map("deleted_at")
-  padroncino    Padroncino?           @relation(fields: [padroncinoId], references: [id])
-  transazioni   TransazioneCartaEni[]
-  assegnazioni  AssegnazioneCartaEni[]
+  dismessaIl        DateTime?              @map("dismessa_il")
+  motivoDismissione String?                @map("motivo_dismissione")
+  note              String?
+  createdAt         DateTime               @default(now()) @map("created_at")
+  updatedAt         DateTime               @updatedAt @map("updated_at")
+  deletedAt         DateTime?              @map("deleted_at")
+  padroncino        Padroncino?            @relation(fields: [padroncinoId], references: [id])
+  transazioni       TransazioneCartaEni[]
+  assegnazioni      AssegnazioneCartaEni[]
 
   @@index([padroncinoId])
   @@index([deletedAt])
@@ -792,4 +794,43 @@ model AziendaGruppo {
   mezzi          Mezzo[]
 
   @@map("aziende_gruppo")
+}
+
+/// Schede automezzo: stato del mezzo alla consegna e alla riconsegna (danni, franchigie, foto)
+model SchedaMezzo {
+  id           String        @id @default(cuid())
+  mezzoId      String        @map("mezzo_id")
+  tipo         String // CONSEGNA | RICONSEGNA
+  data         DateTime      @db.Date
+  padroncinoId String?       @map("padroncino_id")
+  autista      String?
+  km           Int?
+  carburante   Int? // livello in % (0, 25, 50, 75, 100)
+  dotazioni    Json? // checklist { chiave: true/false }
+  note         String?
+  compilataDa  String?       @map("compilata_da")
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+  deletedAt    DateTime?     @map("deleted_at")
+  mezzo        Mezzo         @relation(fields: [mezzoId], references: [id])
+  padroncino   Padroncino?   @relation(fields: [padroncinoId], references: [id])
+  danni        DannoScheda[]
+
+  @@index([mezzoId])
+  @@index([padroncinoId])
+  @@map("schede_mezzi")
+}
+
+model DannoScheda {
+  id           String      @id @default(cuid())
+  schedaId     String      @map("scheda_id")
+  zona         String
+  descrizione  String
+  preesistente Boolean     @default(false)
+  franchigia   Decimal?    @db.Decimal(10, 2)
+  ordine       Int         @default(0)
+  scheda       SchedaMezzo @relation(fields: [schedaId], references: [id], onDelete: Cascade)
+
+  @@index([schedaId])
+  @@map("schede_mezzi_danni")
 }

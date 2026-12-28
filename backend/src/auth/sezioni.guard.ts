@@ -20,6 +20,7 @@ const REGOLE: Record<string, Regola> = {
   mezzi:              { rw: ['flotta'], r: ['dashboard', 'ricariche', 'padroncini', 'esportazione'] },
   manutenzioni:       { rw: ['flotta'] },
   'registro-mezzi':   { rw: ['flotta'], r: ['padroncini', 'conteggi'] },
+  'schede-mezzi':     { rw: ['flotta'], r: ['padroncini'] },
   documenti:          { rw: ['flotta', 'padroncini', 'carte-eni'] },
   palmari:            { rw: ['palmari'], r: ['dashboard', 'padroncini', 'esportazione'] },
   'codici-autista':   { rw: ['codici-autista'], r: ['dashboard', 'padroncini', 'esportazione'] },
