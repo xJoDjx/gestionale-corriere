@@ -14,6 +14,8 @@ export class DannoSchedaDto {
   @IsOptional() @Type(() => Number) @IsNumber() y?: number | null;
   /** data e ora in cui il danno è stato segnato (resta quella originale quando si modifica la scheda) */
   @IsOptional() @IsString() inseritoIl?: string | null;
+  /** id dei documenti (foto) di questo punto */
+  @IsOptional() @IsArray() @IsString({ each: true }) fotoIds?: string[];
 }
 
 export class SalvaSchedaMezzoDto {

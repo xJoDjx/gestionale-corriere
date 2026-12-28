@@ -48,7 +48,7 @@ export class SchedeMezziService {
     const data = new Date(dto.data);
     if (isNaN(data.getTime())) throw new BadRequestException('Data non valida');
     const danni = (dto.danni ?? [])
-      .filter((d) => (d.descrizione ?? '').trim() || d.vista)
+      .filter((d) => (d.descrizione ?? '').trim() || d.vista || (d.fotoIds ?? []).length)
       .map((d, i) => ({
         zona: (d.zona ?? '').trim() || 'Altro',
         descrizione: (d.descrizione ?? '').trim(),
@@ -58,6 +58,7 @@ export class SchedeMezziService {
         x: d.vista && d.x != null ? Math.min(1, Math.max(0, Number(d.x))) : null,
         y: d.vista && d.y != null ? Math.min(1, Math.max(0, Number(d.y))) : null,
         inseritoIl: d.inseritoIl && !isNaN(new Date(d.inseritoIl).getTime()) ? new Date(d.inseritoIl) : new Date(),
+        fotoIds: [...new Set((d.fotoIds ?? []).filter((x) => typeof x === 'string' && x))],
         ordine: i,
       }));
     return {

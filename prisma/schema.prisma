@@ -835,6 +835,7 @@ model DannoScheda {
   x            Float? // posizione sul disegno, 0..1
   y            Float?
   inseritoIl   DateTime    @default(now()) @map("inserito_il")
+  fotoIds      String[]    @default([]) @map("foto_ids") // foto (documenti) di questo punto
   ordine       Int         @default(0)
   scheda       SchedaMezzo @relation(fields: [schedaId], references: [id], onDelete: Cascade)
 

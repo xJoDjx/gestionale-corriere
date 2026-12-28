@@ -1378,6 +1378,8 @@ export interface DannoScheda {
   y?: number | null;
   /** data e ora in cui il danno è stato segnato */
   inseritoIl?: string | null;
+  /** foto (documenti della scheda) di questo punto */
+  fotoIds?: string[];
 }
 
 export type VistaMezzo = 'destro' | 'sinistro' | 'alto' | 'posteriore' | 'anteriore';
@@ -1420,7 +1422,7 @@ export interface SalvaSchedaMezzoPayload {
   nLucchetti?: number | null;
   note?: string | null;
   compilataDa?: string | null;
-  danni: { zona: string; descrizione: string; preesistente: boolean; franchigia: number | null; vista: VistaMezzo | null; x: number | null; y: number | null; inseritoIl: string | null }[];
+  danni: { zona: string; descrizione: string; preesistente: boolean; franchigia: number | null; vista: VistaMezzo | null; x: number | null; y: number | null; inseritoIl: string | null; fotoIds: string[] }[];
 }
 
 /** Documenti (foto e allegati) collegati a una scheda */
