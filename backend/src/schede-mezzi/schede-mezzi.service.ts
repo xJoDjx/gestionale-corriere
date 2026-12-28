@@ -48,12 +48,16 @@ export class SchedeMezziService {
     const data = new Date(dto.data);
     if (isNaN(data.getTime())) throw new BadRequestException('Data non valida');
     const danni = (dto.danni ?? [])
-      .filter((d) => (d.descrizione ?? '').trim() || (d.zona ?? '').trim())
+      .filter((d) => (d.descrizione ?? '').trim() || d.vista)
       .map((d, i) => ({
         zona: (d.zona ?? '').trim() || 'Altro',
         descrizione: (d.descrizione ?? '').trim(),
         preesistente: !!d.preesistente,
         franchigia: d.franchigia == null || isNaN(Number(d.franchigia)) ? null : Number(d.franchigia),
+        vista: d.vista || null,
+        x: d.vista && d.x != null ? Math.min(1, Math.max(0, Number(d.x))) : null,
+        y: d.vista && d.y != null ? Math.min(1, Math.max(0, Number(d.y))) : null,
+        inseritoIl: d.inseritoIl && !isNaN(new Date(d.inseritoIl).getTime()) ? new Date(d.inseritoIl) : new Date(),
         ordine: i,
       }));
     return {
@@ -65,6 +69,9 @@ export class SchedeMezziService {
         km: dto.km ?? null,
         carburante: dto.carburante ?? null,
         dotazioni: (dto.dotazioni ?? undefined) as any,
+        pulizia: dto.pulizia || null,
+        pneumatici: dto.pneumatici || null,
+        nLucchetti: dto.nLucchetti ?? null,
         note: dto.note?.trim() || null,
         compilataDa: dto.compilataDa?.trim() || null,
       },

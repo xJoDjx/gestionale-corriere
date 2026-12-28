@@ -1372,7 +1372,15 @@ export interface DannoScheda {
   /** già presente prima (es. alla consegna): non si addebita */
   preesistente: boolean;
   franchigia?: number | string | null;
+  /** punto sul disegno del mezzo */
+  vista?: VistaMezzo | null;
+  x?: number | null;
+  y?: number | null;
+  /** data e ora in cui il danno è stato segnato */
+  inseritoIl?: string | null;
 }
+
+export type VistaMezzo = 'destro' | 'sinistro' | 'alto' | 'posteriore' | 'anteriore';
 
 export interface SchedaMezzo {
   id: string;
@@ -1387,6 +1395,9 @@ export interface SchedaMezzo {
   /** livello carburante / batteria in % */
   carburante?: number | null;
   dotazioni?: Record<string, boolean> | null;
+  pulizia?: 'BUONO' | 'MEDIO' | 'PESSIMO' | null;
+  pneumatici?: 'BUONI' | 'MEDI' | 'DA_SOSTITUIRE' | null;
+  nLucchetti?: number | null;
   note?: string | null;
   compilataDa?: string | null;
   danni: DannoScheda[];
@@ -1404,9 +1415,12 @@ export interface SalvaSchedaMezzoPayload {
   km?: number | null;
   carburante?: number | null;
   dotazioni?: Record<string, boolean> | null;
+  pulizia?: string | null;
+  pneumatici?: string | null;
+  nLucchetti?: number | null;
   note?: string | null;
   compilataDa?: string | null;
-  danni: { zona: string; descrizione: string; preesistente: boolean; franchigia: number | null }[];
+  danni: { zona: string; descrizione: string; preesistente: boolean; franchigia: number | null; vista: VistaMezzo | null; x: number | null; y: number | null; inseritoIl: string | null }[];
 }
 
 /** Documenti (foto e allegati) collegati a una scheda */

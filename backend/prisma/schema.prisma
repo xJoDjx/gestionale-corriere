@@ -807,6 +807,9 @@ model SchedaMezzo {
   km           Int?
   carburante   Int? // livello in % (0, 25, 50, 75, 100)
   dotazioni    Json? // checklist { chiave: true/false }
+  pulizia      String? // BUONO | MEDIO | PESSIMO
+  pneumatici   String? // BUONI | MEDI | DA_SOSTITUIRE
+  nLucchetti   Int?          @map("n_lucchetti")
   note         String?
   compilataDa  String?       @map("compilata_da")
   createdAt    DateTime      @default(now()) @map("created_at")
@@ -828,6 +831,10 @@ model DannoScheda {
   descrizione  String
   preesistente Boolean     @default(false)
   franchigia   Decimal?    @db.Decimal(10, 2)
+  vista        String? // punto sul disegno: destro | sinistro | alto | posteriore | anteriore
+  x            Float? // posizione sul disegno, 0..1
+  y            Float?
+  inseritoIl   DateTime    @default(now()) @map("inserito_il")
   ordine       Int         @default(0)
   scheda       SchedaMezzo @relation(fields: [schedaId], references: [id], onDelete: Cascade)
 
