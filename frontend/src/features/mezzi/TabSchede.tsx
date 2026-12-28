@@ -46,22 +46,40 @@ async function perPdf(blob: Blob): Promise<{ dataUrl: string; w: number; h: numb
   } catch { return null; }
 }
 
-/** Miniatura di una foto già caricata */
-function Thumb({ doc, onOpen, onRemove }: { doc: Documento; onOpen: () => void; onRemove?: () => void }) {
+/** URL locale di un'immagine già caricata (scaricata con il token) */
+function useDocUrl(doc: Documento | null) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
-    if (!isImg(doc)) return;
+    if (!doc || !isImg(doc)) return;
     let alive = true; let u: string | null = null;
     fetchFileBlob(`/documenti/${doc.id}/download`).then(b => { if (alive) { u = URL.createObjectURL(b); setUrl(u); } }).catch(() => {});
     return () => { alive = false; if (u) URL.revokeObjectURL(u); };
   }, [doc]);
+  return url;
+}
+
+/** Miniatura di una foto già caricata */
+function Thumb({ doc, onOpen, onRemove, children }: { doc: Documento; onOpen: () => void; onRemove?: () => void; children?: React.ReactNode }) {
+  const url = useDocUrl(doc);
   return (
     <div className="sm-thumb">
       <button type="button" className="sm-thumb-img" onClick={onOpen} title={doc.nome}>
         {isImg(doc) ? (url ? <img src={url} alt={doc.nome} /> : <span className="sm-thumb-load" />) : <span className="sm-thumb-file"><Icon name="doc" size={18} /><span>{doc.nome}</span></span>}
       </button>
       {onRemove && <button type="button" className="sm-thumb-x" aria-label={`Elimina ${doc.nome}`} onClick={onRemove}>×</button>}
+      {children}
     </div>
+  );
+}
+
+/** Foto piccola sulla riga del danno */
+function MiniFoto({ doc, url, onOpen }: { doc?: Documento; url?: string | null; onOpen?: () => void }) {
+  const u = useDocUrl(doc ?? null);
+  const src = url ?? u;
+  return (
+    <button type="button" className={`sm-mini${doc ? '' : ' is-new'}`} onClick={onOpen} title={doc ? doc.nome : 'Da caricare al salvataggio'} disabled={!onOpen}>
+      {src ? <img src={src} alt="" /> : <span className="sm-thumb-load" />}
+    </button>
   );
 }
 
@@ -104,8 +122,16 @@ export default function TabSchede({ mezzo, padroncini, padroncinoProposto, onCou
     try {
       const docs = (s.nAllegati ?? 0) > 0 ? await documentiApi.list(ENTITY_SCHEDA_MEZZO, s.id) : [];
       const foto: { nome: string; dataUrl: string; w: number; h: number }[] = [];
-      for (const d of docs.filter(isImg)) {
-        try { const im = await perPdf(await fetchFileBlob(`/documenti/${d.id}/download`)); if (im) foto.push({ nome: d.nome, ...im }); } catch { /* salta */ }
+      // le foto collegate a un punto vanno per prime, nell'ordine dei punti, con la nota come didascalia
+      const punto = (id: string) => s.danni.findIndex(d => (d.fotoIds ?? []).includes(id));
+      const imgs = docs.filter(isImg).sort((a, b) => {
+        const pa = punto(a.id), pb = punto(b.id);
+        return (pa < 0 ? 1e6 : pa) - (pb < 0 ? 1e6 : pb);
+      });
+      for (const d of imgs) {
+        const p = punto(d.id);
+        const nome = p >= 0 ? `Punto ${s.danni[p].vista ? p + 1 : '–'} · ${s.danni[p].vista ? vistaLabel(s.danni[p].vista) : s.danni[p].zona}${s.danni[p].descrizione ? ` · ${s.danni[p].descrizione}` : ''}` : d.nome;
+        try { const im = await perPdf(await fetchFileBlob(`/documenti/${d.id}/download`)); if (im) foto.push({ nome, ...im }); } catch { /* salta */ }
       }
       await generaPdfScheda(s, mezzo, foto);
     } finally { setPdfId(null); }
@@ -194,16 +220,24 @@ export default function TabSchede({ mezzo, padroncini, padroncinoProposto, onCou
 // ─── Modulo scheda ────────────────────────────────────
 
 interface RigaDanno {
+  /** chiave locale della riga (serve per collegare le foto nuove) */
+  k: string;
   zona: string; descrizione: string; preesistente: boolean; franchigia: string;
   vista: VistaMezzo | null; x: number | null; y: number | null; inseritoIl: string;
+  fotoIds: string[];
 }
+interface FileNuovo { id: string; file: File; url: string | null; dannoK: string | null }
 
+let seq = 0;
+const nuovaK = () => `r${Date.now().toString(36)}${(seq++).toString(36)}`;
 const adesso = () => new Date().toISOString();
-const rigaVuota = (): RigaDanno => ({ zona: ZONE_DANNO[0], descrizione: '', preesistente: false, franchigia: '', vista: null, x: null, y: null, inseritoIl: adesso() });
+const rigaVuota = (): RigaDanno => ({ k: nuovaK(), zona: ZONE_DANNO[0], descrizione: '', preesistente: false, franchigia: '', vista: null, x: null, y: null, inseritoIl: adesso(), fotoIds: [] });
 const daDanno = (d: DannoScheda): RigaDanno => ({
+  k: nuovaK(),
   zona: d.zona, descrizione: d.descrizione, preesistente: d.preesistente,
   franchigia: d.franchigia != null && d.franchigia !== '' ? Number(d.franchigia).toFixed(2).replace('.', ',') : '',
   vista: d.vista ?? null, x: d.x ?? null, y: d.y ?? null, inseritoIl: d.inseritoIl ?? adesso(),
+  fotoIds: d.fotoIds ?? [],
 });
 const numEur = (s: string) => { const t = s.trim(); if (!t) return null; const n = Number(t.replace(/\./g, '').replace(',', '.')); return isNaN(n) ? NaN : n; };
 
@@ -239,7 +273,9 @@ function SchedaModal({ mezzo, padroncini, tipoIniziale, scheda, padroncinoPropos
   const [note, setNote] = useState(scheda?.note ?? '');
   const [compilataDa, setCompilataDa] = useState(scheda?.compilataDa ?? (user ? `${user.nome} ${user.cognome}`.trim() : ''));
   const [allegati, setAllegati] = useState<Documento[]>([]);
-  const [nuoviFile, setNuoviFile] = useState<{ file: File; url: string | null }[]>([]);
+  const [nuoviFile, setNuoviFile] = useState<FileNuovo[]>([]);
+  const fotoRigaRef = useRef<HTMLInputElement>(null);
+  const fotoPerRiga = useRef<string | null>(null);
   const [preview, setPreview] = useState<PreviewTarget | null>(null);
   const [saving, setSaving] = useState(false);
   const [errore, setErrore] = useState('');
@@ -268,21 +304,38 @@ function SchedaModal({ mezzo, padroncini, tipoIniziale, scheda, padroncinoPropos
     setDanni(ds => [...ds, { ...rigaVuota(), zona: vistaLabel(vista), vista, x, y }]);
   };
   const seleziona = (i: number) => { setSel(i); descRefs.current[i]?.focus({ preventScroll: true }); };
-  const togli = (i: number) => { setDanni(ds => ds.filter((_, j) => j !== i)); setSel(null); };
+  const togli = (i: number) => {
+    const k = danni[i]?.k;
+    setDanni(ds => ds.filter((_, j) => j !== i)); setSel(null);
+    if (k) setNuoviFile(nf => nf.map(f => (f.dannoK === k ? { ...f, dannoK: null } : f)));
+  };
   const riprendiDanni = () => {
     if (!consegnaRif) return;
     const chiave = (d: { zona: string; descrizione: string; vista?: string | null; x?: number | null; y?: number | null }) =>
       d.vista && d.x != null && d.y != null ? `${d.vista}|${d.x.toFixed(3)}|${d.y.toFixed(3)}` : `${d.zona}|${d.descrizione.trim().toLowerCase()}`;
     const presenti = new Set(danni.map(chiave));
-    const da = consegnaRif.danni.filter(d => !presenti.has(chiave(d))).map(d => ({ ...daDanno(d), preesistente: true, franchigia: '' }));
+    const da = consegnaRif.danni.filter(d => !presenti.has(chiave(d))).map(d => ({ ...daDanno(d), preesistente: true, franchigia: '', fotoIds: [] }));
     setDanni(ds => [...da, ...ds]);
     setSel(null);
   };
 
-  const aggiungiFile = (list: FileList | null) => {
+  const aggiungiFile = (list: FileList | null, dannoK: string | null = null) => {
     const files = Array.from(list ?? []);
-    setNuoviFile(prev => [...prev, ...files.map(f => ({ file: f, url: f.type.startsWith('image/') ? URL.createObjectURL(f) : null }))]);
+    setNuoviFile(prev => [...prev, ...files.map(f => ({ id: nuovaK(), file: f, url: f.type.startsWith('image/') ? URL.createObjectURL(f) : null, dannoK: f.type.startsWith('image/') ? dannoK : null }))]);
   };
+  /** collega una foto già caricata a un punto (o la scollega con k = '') */
+  const collegaFoto = (docId: string, k: string) =>
+    setDanni(ds => ds.map(d => ({ ...d, fotoIds: d.k === k ? [...d.fotoIds.filter(x => x !== docId), docId] : d.fotoIds.filter(x => x !== docId) })));
+  const puntoDi = (docId: string) => danni.find(d => d.fotoIds.includes(docId))?.k ?? '';
+  const numeroRiga = (k: string) => { const i = danni.findIndex(d => d.k === k); return i < 0 ? '' : danni[i].vista ? String(i + 1) : '–'; };
+  const coloreRiga = (k: string) => { const d = danni.find(x => x.k === k); return !d || !riconsegna ? 'is-cons' : d.preesistente ? 'is-gia' : 'is-nuovo'; };
+  const apriFoto = (d: Documento) => setPreview({ title: d.nome, path: `/documenti/${d.id}/download`, fileHint: d.nome, mimeType: d.mimeType, onDownload: () => documentiApi.download(d.id) });
+  const opzioniPunto = (
+    <>
+      <option value="">Nessun punto</option>
+      {danni.map((d, i) => <option key={d.k} value={d.k}>{d.vista ? `Punto ${i + 1}` : 'Senza punto'} · {(d.descrizione || (d.vista ? vistaLabel(d.vista) : d.zona)).slice(0, 28)}</option>)}
+    </>
+  );
 
   const salva = async (poiPdf = false) => {
     if (!data) { setErrore('Indica la data'); return; }
@@ -292,7 +345,8 @@ function SchedaModal({ mezzo, padroncini, tipoIniziale, scheda, padroncinoPropos
     if (kmN != null && (isNaN(kmN) || kmN < 0)) { setErrore('Km non validi'); return; }
     const nL = nLucchetti.trim() ? Number(nLucchetti) : null;
     setSaving(true); setErrore('');
-    const payload = {
+    const idAllegati = new Set(allegati.map(a => a.id));
+    const payload = (nuoviIds: Map<string, string[]> = new Map()) => ({
       mezzoId: mezzo.id, tipo, data, padroncinoId: padroncinoId || null, autista: autista.trim() || null,
       km: kmN == null ? null : Math.round(kmN), carburante, dotazioni, pulizia, pneumatici,
       nLucchetti: nL == null || isNaN(nL) ? null : Math.round(nL),
@@ -301,17 +355,23 @@ function SchedaModal({ mezzo, padroncini, tipoIniziale, scheda, padroncinoPropos
         zona: d.zona, descrizione: d.descrizione.trim(), preesistente: riconsegna && d.preesistente,
         franchigia: !riconsegna || d.preesistente ? null : numEur(d.franchigia),
         vista: d.vista, x: d.x, y: d.y, inseritoIl: d.inseritoIl,
+        fotoIds: [...d.fotoIds.filter(id => idAllegati.has(id)), ...(nuoviIds.get(d.k) ?? [])],
       })),
-    };
+    });
+    const righeK = new Set(righe.map(d => d.k));
     try {
-      const s = scheda ? await schedeMezziApi.update(scheda.id, payload) : await schedeMezziApi.create(payload);
+      let s = scheda ? await schedeMezziApi.update(scheda.id, payload()) : await schedeMezziApi.create(payload());
       const falliti: string[] = [];
-      for (const { file } of nuoviFile) {
+      const nuoviIds = new Map<string, string[]>();
+      for (const { file, dannoK } of nuoviFile) {
         try {
           const f = await comprimi(file);
-          await documentiApi.upload(ENTITY_SCHEDA_MEZZO, s.id, f.name, f, { tipo: f.type.startsWith('image/') ? 'Foto' : 'Allegato' });
+          const doc = await documentiApi.upload(ENTITY_SCHEDA_MEZZO, s.id, f.name, f, { tipo: f.type.startsWith('image/') ? 'Foto' : 'Allegato' });
+          if (dannoK && righeK.has(dannoK) && doc?.id) nuoviIds.set(dannoK, [...(nuoviIds.get(dannoK) ?? []), doc.id]);
         } catch { falliti.push(file.name); }
       }
+      // seconda passata: collega ai punti le foto appena caricate
+      if (nuoviIds.size) s = await schedeMezziApi.update(s.id, payload(nuoviIds));
       if (falliti.length) { alert(`Scheda salvata, ma questi file non sono stati caricati: ${falliti.join(', ')}`); }
       if (poiPdf) onPdf({ ...s, nAllegati: allegati.length + nuoviFile.length - falliti.length });
       onSaved();
@@ -322,7 +382,11 @@ function SchedaModal({ mezzo, padroncini, tipoIniziale, scheda, padroncinoPropos
 
   const rimuoviAllegato = async (d: Documento) => {
     if (!confirm(`Eliminare ${d.nome}?`)) return;
-    try { await documentiApi.remove(d.id); setAllegati(a => a.filter(x => x.id !== d.id)); } catch (e: any) { alert(e?.message ?? 'Eliminazione non riuscita'); }
+    try {
+      await documentiApi.remove(d.id);
+      setAllegati(a => a.filter(x => x.id !== d.id));
+      setDanni(ds => ds.map(r => ({ ...r, fotoIds: r.fotoIds.filter(x => x !== d.id) })));
+    } catch (e: any) { alert(e?.message ?? 'Eliminazione non riuscita'); }
   };
 
   const nomePad = padroncini.find(p => p.id === padroncinoId)?.ragioneSociale;
@@ -376,7 +440,7 @@ function SchedaModal({ mezzo, padroncini, tipoIniziale, scheda, padroncinoPropos
             </div>
           )}
           <div className="sm-mappa">
-            <MappaDanni punti={danni} riconsegna={riconsegna} selezionato={sel}
+            <MappaDanni punti={danni.map(d => ({ ...d, nFoto: d.fotoIds.length + nuoviFile.filter(f => f.dannoK === d.k).length }))} riconsegna={riconsegna} selezionato={sel}
               onAggiungi={aggiungiPunto} onSeleziona={seleziona} onSposta={(i, x, y) => setDanno(i, { x, y })} />
             <div className="sm-legenda">
               <span>Clicca sul disegno nel punto danneggiato, poi scrivi la nota. I punti si possono trascinare.</span>
@@ -386,11 +450,13 @@ function SchedaModal({ mezzo, padroncini, tipoIniziale, scheda, padroncinoPropos
             </div>
           </div>
 
+          <input ref={fotoRigaRef} type="file" accept="image/*" multiple hidden
+            onChange={e => { aggiungiFile(e.target.files, fotoPerRiga.current); fotoPerRiga.current = null; e.target.value = ''; }} />
           {danni.length > 0 && (
             <div className={`sm-danni-t${riconsegna ? '' : ' is-cons'}`}>
-              <div className="sm-dh"><span>#</span><span>Zona</span><span>Nota</span><span>Inserito il</span>{riconsegna && <><span>C'era già</span><span>Franchigia €</span></>}<span /></div>
+              <div className="sm-dh"><span>#</span><span>Zona</span><span>Nota</span><span>Foto</span><span>Inserito il</span>{riconsegna && <><span>C'era già</span><span>Franchigia €</span></>}<span /></div>
               {danni.map((d, i) => (
-                <div key={i} className={`sm-dr${d.preesistente ? ' is-gia' : ''}${sel === i ? ' is-sel' : ''}`} onFocus={() => setSel(i)}>
+                <div key={d.k} className={`sm-dr${d.preesistente ? ' is-gia' : ''}${sel === i ? ' is-sel' : ''}`} onFocus={() => setSel(i)}>
                   <span className={`sm-n ${!riconsegna ? 'is-cons' : d.preesistente ? 'is-gia' : 'is-nuovo'}`} title={d.vista ? 'Segnato sul disegno' : 'Senza punto sul disegno'}>{d.vista ? i + 1 : '–'}</span>
                   {d.vista
                     ? <span className="sm-zona">{vistaLabel(d.vista)}</span>
@@ -398,6 +464,12 @@ function SchedaModal({ mezzo, padroncini, tipoIniziale, scheda, padroncinoPropos
                         {[...new Set([...ZONE_DANNO, d.zona])].map(z => <option key={z}>{z}</option>)}
                       </select>}
                   <input ref={el => { descRefs.current[i] = el; }} className="form-input" value={d.descrizione} onChange={e => setDanno(i, { descrizione: e.target.value })} placeholder="es. graffio, ammaccatura, specchietto rotto…" aria-label={`Nota del danno ${i + 1}`} />
+                  <span className="sm-fotoriga">
+                    {d.fotoIds.map(id => { const doc = allegati.find(a => a.id === id); return doc ? <MiniFoto key={id} doc={doc} onOpen={() => apriFoto(doc)} /> : null; })}
+                    {nuoviFile.filter(f => f.dannoK === d.k).map(f => <MiniFoto key={f.id} url={f.url} />)}
+                    <button type="button" className="sm-mini sm-mini-add" title="Aggiungi una foto di questo punto" aria-label={`Foto del danno ${i + 1}`}
+                      onClick={() => { fotoPerRiga.current = d.k; fotoRigaRef.current?.click(); }}><Icon name="plus" size={12} /></button>
+                  </span>
                   <span className="sm-ts">{fmtDataOra(d.inseritoIl)}</span>
                   {riconsegna && <>
                     <label className="sm-check sm-c" title="Danno già presente prima: non si addebita"><input type="checkbox" aria-label="C'era già" checked={d.preesistente} onChange={e => setDanno(i, { preesistente: e.target.checked, franchigia: e.target.checked ? '' : d.franchigia })} /></label>
@@ -446,14 +518,25 @@ function SchedaModal({ mezzo, padroncini, tipoIniziale, scheda, padroncinoPropos
           <input ref={fileRef} type="file" multiple hidden onChange={e => { aggiungiFile(e.target.files); e.target.value = ''; }} />
           <div className="sm-foto">
             {allegati.map(d => (
-              <Thumb key={d.id} doc={d}
-                onOpen={() => setPreview({ title: d.nome, path: `/documenti/${d.id}/download`, fileHint: d.nome, mimeType: d.mimeType, onDownload: () => documentiApi.download(d.id) })}
-                onRemove={() => rimuoviAllegato(d)} />
+              <Thumb key={d.id} doc={d} onOpen={() => apriFoto(d)} onRemove={() => rimuoviAllegato(d)}>
+                {isImg(d) && danni.length > 0 && (
+                  <select className={`sm-punto${puntoDi(d.id) ? ' on' : ''}`} value={puntoDi(d.id)} onChange={e => collegaFoto(d.id, e.target.value)} aria-label={`Punto della foto ${d.nome}`}>
+                    {opzioniPunto}
+                  </select>
+                )}
+                {puntoDi(d.id) && <span className={`sm-thumb-n ${coloreRiga(puntoDi(d.id))}`}>{numeroRiga(puntoDi(d.id))}</span>}
+              </Thumb>
             ))}
-            {nuoviFile.map((f, i) => (
-              <div key={`n${i}`} className="sm-thumb is-new">
+            {nuoviFile.map(f => (
+              <div key={f.id} className="sm-thumb is-new">
                 <span className="sm-thumb-img">{f.url ? <img src={f.url} alt={f.file.name} /> : <span className="sm-thumb-file"><Icon name="doc" size={18} /><span>{f.file.name}</span></span>}</span>
-                <button type="button" className="sm-thumb-x" aria-label={`Togli ${f.file.name}`} onClick={() => setNuoviFile(nf => { if (nf[i].url) URL.revokeObjectURL(nf[i].url!); return nf.filter((_, j) => j !== i); })}>×</button>
+                <button type="button" className="sm-thumb-x" aria-label={`Togli ${f.file.name}`} onClick={() => setNuoviFile(nf => { if (f.url) URL.revokeObjectURL(f.url); return nf.filter(x => x.id !== f.id); })}>×</button>
+                {f.url && danni.length > 0 && (
+                  <select className={`sm-punto${f.dannoK ? ' on' : ''}`} value={f.dannoK ?? ''} onChange={e => setNuoviFile(nf => nf.map(x => (x.id === f.id ? { ...x, dannoK: e.target.value || null } : x)))} aria-label={`Punto della foto ${f.file.name}`}>
+                    {opzioniPunto}
+                  </select>
+                )}
+                {f.dannoK && <span className={`sm-thumb-n ${coloreRiga(f.dannoK)}`}>{numeroRiga(f.dannoK)}</span>}
               </div>
             ))}
             <button type="button" className="sm-add" onClick={() => fotoRef.current?.click()}><Icon name="plus" size={16} />Foto</button>

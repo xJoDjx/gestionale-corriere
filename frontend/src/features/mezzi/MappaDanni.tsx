@@ -8,6 +8,8 @@ export interface PuntoDanno {
   x?: number | null;
   y?: number | null;
   preesistente: boolean;
+  /** foto collegate al punto */
+  nFoto?: number;
 }
 
 interface Props {
@@ -42,10 +44,10 @@ export default function MappaDanni({ punti, riconsegna, selezionato, onAggiungi,
           {punti.map((p, i) => p.vista === k && p.x != null && p.y != null && (
             <button
               key={i} type="button"
-              className={`vm-pt ${!riconsegna ? 'is-cons' : p.preesistente ? 'is-gia' : 'is-nuovo'}${selezionato === i ? ' is-sel' : ''}`}
+              className={`vm-pt ${!riconsegna ? 'is-cons' : p.preesistente ? 'is-gia' : 'is-nuovo'}${selezionato === i ? ' is-sel' : ''}${p.nFoto ? ' has-foto' : ''}`}
               style={{ left: `${p.x * 100}%`, top: `${p.y * 100}%` }}
               aria-label={`Danno ${i + 1}`}
-              title={sola ? `Danno ${i + 1}` : `Danno ${i + 1} · trascina per spostarlo`}
+              title={`Danno ${i + 1}${p.nFoto ? ` · ${p.nFoto} foto` : ''}${sola ? '' : ' · trascina per spostarlo'}`}
               onPointerDown={e => {
                 if (!onSposta) return;
                 e.currentTarget.setPointerCapture(e.pointerId);

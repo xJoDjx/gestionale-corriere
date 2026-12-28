@@ -110,7 +110,7 @@ export async function generaPdfScheda(s: SchedaMezzo | null, m: DatiMezzoPdf, fo
       head: [['#', 'Zona', 'Nota', 'Inserito il', 'Stato', ...(riconsegna ? ['Franchigia'] : [])]],
       columnStyles: { 0: { cellWidth: 8, halign: 'center' }, 1: { cellWidth: 27 }, 3: { cellWidth: 27 }, 4: { cellWidth: 22 }, 5: { cellWidth: 22, halign: 'right' } },
       body: danni.length
-        ? danni.map((d, i) => [d.vista ? String(i + 1) : '–', d.vista ? vistaLabel(d.vista) : d.zona, d.descrizione, fmtDataOra(d.inseritoIl),
+        ? danni.map((d, i) => [d.vista ? String(i + 1) : '–', d.vista ? vistaLabel(d.vista) : d.zona, d.descrizione + ((d.fotoIds ?? []).length ? `  (${(d.fotoIds ?? []).length} foto)` : ''), fmtDataOra(d.inseritoIl),
             !riconsegna ? 'Presente' : d.preesistente ? 'Già presente' : 'Nuovo',
             ...(riconsegna ? [!d.preesistente && d.franchigia != null && d.franchigia !== '' ? eur(Number(d.franchigia)) : ''] : [])])
         : [[{ content: 'Nessun danno rilevato', colSpan: riconsegna ? 6 : 5, styles: { halign: 'center', textColor: 110 } }]],
@@ -191,7 +191,8 @@ export async function generaPdfScheda(s: SchedaMezzo | null, m: DatiMezzoPdf, fo
       const w = f.w * r, h = f.h * r;
       const x = M + fx * (cellW + 6);
       try { doc.addImage(f.dataUrl, 'JPEG', x + (cellW - w) / 2, fy, w, h); } catch { /* immagine non supportata */ }
-      doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(110);
+      const punto = f.nome.startsWith('Punto ');
+      doc.setFont('helvetica', punto ? 'bold' : 'normal'); doc.setFontSize(punto ? 9 : 7.5); doc.setTextColor(punto ? 30 : 110);
       doc.text(f.nome, x, fy + cellH - 1, { maxWidth: cellW });
       doc.setTextColor(0);
       fx++;
