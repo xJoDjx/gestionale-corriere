@@ -2,13 +2,14 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { api, mezziApi, padronciniApi, noteApi, documentiApi, auditApi, taskApi, aziendeApi } from '../../lib/api';
+import { api, mezziApi, padronciniApi, noteApi, documentiApi, auditApi, taskApi, aziendeApi, schedeMezziApi } from '../../lib/api';
 import type { AziendaGruppo } from '../../lib/api';
 import type { Mezzo, Padroncino, Nota, Documento, AuditLogEntry } from '../../lib/api';
 import { fmtDate, fmtEur, fmtNum } from '../../components/ds';
 import type { Tone } from '../../components/ds';
 import Modal from '../../components/ui/Modal';
 import ChiudiAssegnazioneModal from '../../components/ui/ChiudiAssegnazioneModal';
+import TabSchede from './TabSchede';
 import VendiMezzoModal, { TIPO_DOC_VENDITA, testoImportiVendita } from './VendiMezzoModal';
 import type { ChiudiAssegnazioneTarget } from '../../components/ui/ChiudiAssegnazioneModal';
 import TabDocumenti from './TabDocumenti';
@@ -364,7 +365,7 @@ function EvRow({ e, full }: { e: Evento; full?: boolean }) {
   );
 }
 
-type TabKey = 'info' | 'assegnazioni' | 'documenti' | 'manutenzioni' | 'registro' | 'note' | 'log';
+type TabKey = 'info' | 'assegnazioni' | 'schede' | 'documenti' | 'manutenzioni' | 'registro' | 'note' | 'log';
 type SezKey = 'id' | 'nol' | 'sca' | 'km';
 
 export default function DettaglioMezzo() {
@@ -384,6 +385,9 @@ export default function DettaglioMezzo() {
   // Numero di verbali/addebiti del mezzo (contatore sulla tab)
   const [nRegistro, setNRegistro] = useState<number | null>(null);
   const onRegistro = useCallback((v: VoceRegistro[]) => setNRegistro(v.length), []);
+  const [nSchede, setNSchede] = useState<number | null>(null);
+  const onSchede = useCallback((n: number) => setNSchede(n), []);
+  useEffect(() => { if (id) schedeMezziApi.list(id).then(s => setNSchede(s.length)).catch(() => {}); }, [id]);
   useEffect(() => {
     if (!id) return;
     registroMezziApi.list({ mezzoId: id }).then((v) => setNRegistro(v.length)).catch(() => setNRegistro(null));
@@ -743,6 +747,7 @@ export default function DettaglioMezzo() {
   const TABS: { key: TabKey; label: string; n?: number | string; warn?: boolean }[] = [
     { key: 'info', label: 'Info mezzo' },
     { key: 'assegnazioni', label: 'Assegnazioni', n: assegnazioni.length },
+    { key: 'schede', label: 'Consegne e riconsegne', n: nSchede ?? undefined },
     { key: 'documenti', label: 'Documenti', n: docCount, warn: documentoContrattoMancante },
     { key: 'manutenzioni', label: 'Manutenzioni' },
     { key: 'registro', label: 'Verbali e addebiti', n: nRegistro ?? undefined },
@@ -1028,6 +1033,14 @@ export default function DettaglioMezzo() {
       {activeTab === 'manutenzioni' && id && <TabManutenzioni mezzoId={id} />}
 
       {/* ── VERBALI E ADDEBITI ── */}
+      {activeTab === 'schede' && id && (
+        <TabSchede
+          mezzo={{ id, targa: mezzo.targa, marca: mezzo.marca, modello: mezzo.modello, elettrico, azienda: mezzo.azienda?.ragioneSociale ?? null }}
+          padroncini={padroncini}
+          padroncinoProposto={(assegnazionAttiva ?? [...assegnazioni].sort((a, b) => (b.dataFine ?? '').localeCompare(a.dataFine ?? ''))[0])?.padroncino?.id ?? null}
+          onCount={onSchede} />
+      )}
+
       {activeTab === 'registro' && id && (
         <section className="dm2-card dm2-list">
           <div className="dm2-lhead">

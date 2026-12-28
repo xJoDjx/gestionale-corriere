@@ -1,0 +1,414 @@
+// Schede automezzo: stato del mezzo alla consegna e alla riconsegna (danni, franchigie, note, foto).
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { schedeMezziApi, documentiApi, fetchFileBlob, ENTITY_SCHEDA_MEZZO } from '../../lib/api';
+import type { SchedaMezzo, TipoSchedaMezzo, DannoScheda, Documento, Padroncino } from '../../lib/api';
+import Modal from '../../components/ui/Modal';
+import DocumentPreview from '../../components/ui/DocumentPreview';
+import type { PreviewTarget } from '../../components/ui/DocumentPreview';
+import { fmtDate, fmtEur, Icon } from '../../components/ds';
+import { useAuthStore } from '../../stores/auth.store';
+import { ZONE_DANNO, DOTAZIONI, LIVELLI, livelloLabel, totaleFranchigie } from './schedeMezzoCostanti';
+import { generaPdfScheda } from './generaPdfScheda';
+import type { DatiMezzoPdf } from './generaPdfScheda';
+import './TabSchede.css';
+
+const oggi = () => new Date().toISOString().slice(0, 10);
+const isImg = (d: { mimeType?: string | null; nome: string }) =>
+  (d.mimeType ?? '').startsWith('image/') || /\.(jpe?g|png|webp|gif|heic|bmp)$/i.test(d.nome);
+
+/** Riduce le foto grandi del telefono (max 2000 px, JPEG) prima del caricamento */
+async function comprimi(f: File): Promise<File> {
+  if (!f.type.startsWith('image/') || f.type === 'image/gif' || f.size < 1_500_000) return f;
+  try {
+    const bmp = await createImageBitmap(f);
+    const r = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * r); c.height = Math.round(bmp.height * r);
+    c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+    const blob: Blob | null = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.85));
+    if (!blob || blob.size >= f.size) return f;
+    return new File([blob], f.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
+  } catch { return f; }
+}
+
+/** Immagine come data URL JPEG ridotta, per il PDF */
+async function perPdf(blob: Blob): Promise<{ dataUrl: string; w: number; h: number } | null> {
+  try {
+    const bmp = await createImageBitmap(blob);
+    const r = Math.min(1, 1200 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * r); c.height = Math.round(bmp.height * r);
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(bmp, 0, 0, c.width, c.height);
+    return { dataUrl: c.toDataURL('image/jpeg', 0.8), w: c.width, h: c.height };
+  } catch { return null; }
+}
+
+/** Miniatura di una foto già caricata */
+function Thumb({ doc, onOpen, onRemove }: { doc: Documento; onOpen: () => void; onRemove?: () => void }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!isImg(doc)) return;
+    let alive = true; let u: string | null = null;
+    fetchFileBlob(`/documenti/${doc.id}/download`).then(b => { if (alive) { u = URL.createObjectURL(b); setUrl(u); } }).catch(() => {});
+    return () => { alive = false; if (u) URL.revokeObjectURL(u); };
+  }, [doc]);
+  return (
+    <div className="sm-thumb">
+      <button type="button" className="sm-thumb-img" onClick={onOpen} title={doc.nome}>
+        {isImg(doc) ? (url ? <img src={url} alt={doc.nome} /> : <span className="sm-thumb-load" />) : <span className="sm-thumb-file"><Icon name="doc" size={18} /><span>{doc.nome}</span></span>}
+      </button>
+      {onRemove && <button type="button" className="sm-thumb-x" aria-label={`Elimina ${doc.nome}`} onClick={onRemove}>×</button>}
+    </div>
+  );
+}
+
+interface MezzoInfo extends DatiMezzoPdf { id: string }
+
+interface Props {
+  mezzo: MezzoInfo;
+  padroncini: Padroncino[];
+  /** padroncino dell'assegnazione aperta (o dell'ultima), proposto nelle nuove schede */
+  padroncinoProposto?: string | null;
+  onCount?: (n: number) => void;
+}
+
+export default function TabSchede({ mezzo, padroncini, padroncinoProposto, onCount }: Props) {
+  const [schede, setSchede] = useState<SchedaMezzo[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [aperta, setAperta] = useState<{ scheda?: SchedaMezzo; tipo: TipoSchedaMezzo } | null>(null);
+  const [pdfId, setPdfId] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try { const s = await schedeMezziApi.list(mezzo.id); setSchede(s); onCount?.(s.length); }
+    catch { setSchede([]); }
+    finally { setLoading(false); }
+  }, [mezzo.id, onCount]);
+  useEffect(() => { load(); }, [load]);
+
+  /** Consegna di riferimento per una riconsegna: l'ultima consegna fino a quella data (stesso padroncino se possibile) */
+  const consegnaPrima = useCallback((data: string, padroncinoId?: string | null, escludi?: string) => {
+    const cons = schede.filter(s => s.tipo === 'CONSEGNA' && s.id !== escludi && s.data.slice(0, 10) <= data.slice(0, 10));
+    return cons.find(s => padroncinoId && s.padroncinoId === padroncinoId) ?? cons[0] ?? null;
+  }, [schede]);
+
+  const totali = useMemo(() => {
+    const ric = schede.filter(s => s.tipo === 'RICONSEGNA');
+    return { franchigie: ric.reduce((t, s) => t + totaleFranchigie(s.danni), 0), nCons: schede.length - ric.length, nRic: ric.length };
+  }, [schede]);
+
+  const stampa = async (s: SchedaMezzo) => {
+    setPdfId(s.id);
+    try {
+      const docs = (s.nAllegati ?? 0) > 0 ? await documentiApi.list(ENTITY_SCHEDA_MEZZO, s.id) : [];
+      const foto: { nome: string; dataUrl: string; w: number; h: number }[] = [];
+      for (const d of docs.filter(isImg)) {
+        try { const im = await perPdf(await fetchFileBlob(`/documenti/${d.id}/download`)); if (im) foto.push({ nome: d.nome, ...im }); } catch { /* salta */ }
+      }
+      generaPdfScheda(s, mezzo, foto);
+    } finally { setPdfId(null); }
+  };
+
+  const elimina = async (s: SchedaMezzo) => {
+    if (!confirm(`Eliminare la scheda di ${s.tipo === 'CONSEGNA' ? 'consegna' : 'riconsegna'} del ${fmtDate(s.data)}?`)) return;
+    try { await schedeMezziApi.remove(s.id); load(); } catch (e: any) { alert(e?.message ?? 'Eliminazione non riuscita'); }
+  };
+
+  return (
+    <section className="dm2-card dm2-list">
+      <div className="dm2-lhead">
+        <div className="dm2-col" style={{ gap: 2 }}>
+          <h2 className="dm2-h2">Schede consegna e riconsegna</h2>
+          <span className="dm2-muted">
+            {schede.length
+              ? `${totali.nCons} consegn${totali.nCons === 1 ? 'a' : 'e'} · ${totali.nRic} riconsegn${totali.nRic === 1 ? 'a' : 'e'}${totali.franchigie > 0 ? ` · franchigie ${fmtEur(totali.franchigie)}` : ''}`
+              : 'Stato del mezzo quando lo consegnate e quando torna: danni, franchigie, note e foto'}
+          </span>
+        </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="dm2-btn dm2-btn-sm" onClick={() => setAperta({ tipo: 'CONSEGNA' })}><Icon name="plus" size={13} />Consegna</button>
+          <button type="button" className="dm2-btn dm2-btn-sm" onClick={() => setAperta({ tipo: 'RICONSEGNA' })}><Icon name="plus" size={13} />Riconsegna</button>
+        </div>
+      </div>
+
+      {loading ? <div className="dm2-ev-empty dm2-muted">Caricamento…</div>
+        : schede.length === 0 ? <div className="dm2-ev-empty dm2-muted">Nessuna scheda. Alla consegna compilate lo stato del mezzo: al ritorno saprete quali danni c'erano già.</div>
+        : (
+          <div className="sm-list">
+            {schede.map(s => {
+              const nuovi = s.danni.filter(d => !d.preesistente).length;
+              const gia = s.danni.length - nuovi;
+              const fr = totaleFranchigie(s.danni);
+              const rif = s.tipo === 'RICONSEGNA' ? consegnaPrima(s.data, s.padroncinoId, s.id) : null;
+              return (
+                <div key={s.id} className="sm-row" role="button" tabIndex={0}
+                  onClick={() => setAperta({ scheda: s, tipo: s.tipo })}
+                  onKeyDown={e => { if (e.key === 'Enter') setAperta({ scheda: s, tipo: s.tipo }); }}>
+                  <span className={`sm-tipo sm-tipo-${s.tipo.toLowerCase()}`}>{s.tipo === 'CONSEGNA' ? 'Consegna' : 'Riconsegna'}</span>
+                  <div className="sm-main">
+                    <span className="dm2-b">{fmtDate(s.data)} · {s.padroncino?.ragioneSociale ?? 'Padroncino non indicato'}</span>
+                    <span className="dm2-small dm2-muted">
+                      {[s.autista ? `Autista ${s.autista}` : '', s.km != null ? `${s.km.toLocaleString('it-IT')} km` : '',
+                        s.carburante != null ? `${mezzo.elettrico ? 'Batteria' : 'Carburante'} ${livelloLabel(s.carburante)}` : '',
+                        rif ? `consegna del ${fmtDate(rif.data)}` : ''].filter(Boolean).join(' · ') || '—'}
+                    </span>
+                  </div>
+                  <span className="sm-danni">
+                    {s.danni.length === 0 ? <span className="sm-ok">Nessun danno</span> : <>
+                      {nuovi > 0 && <span className={s.tipo === 'RICONSEGNA' ? 'sm-nuovi' : 'sm-gia'}>{nuovi} {s.tipo === 'RICONSEGNA' ? (nuovi === 1 ? 'danno nuovo' : 'danni nuovi') : (nuovi === 1 ? 'danno' : 'danni')}</span>}
+                      {gia > 0 && <span className="sm-gia">{gia} già present{gia === 1 ? 'e' : 'i'}</span>}
+                    </>}
+                  </span>
+                  <span className="sm-fr">{fr > 0 ? fmtEur(fr) : ''}</span>
+                  <span className="sm-att" title="Foto e allegati">{(s.nAllegati ?? 0) > 0 ? <><Icon name="doc" size={12} />{s.nAllegati}</> : ''}</span>
+                  <span className="sm-acts" onClick={e => e.stopPropagation()}>
+                    <button type="button" className="dm2-btn dm2-btn-xs" onClick={() => stampa(s)} disabled={pdfId === s.id} title="Scheda da stampare e firmare">
+                      <Icon name="download" size={12} />{pdfId === s.id ? '…' : 'PDF'}
+                    </button>
+                    <button type="button" className="dm2-btn dm2-btn-xs dm2-btn-icon dm2-btn-danger" aria-label="Elimina scheda" title="Elimina scheda" onClick={() => elimina(s)}><Icon name="trash" size={12} /></button>
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+      {aperta && (
+        <SchedaModal
+          key={aperta.scheda?.id ?? aperta.tipo}
+          mezzo={mezzo} padroncini={padroncini} tipoIniziale={aperta.tipo} scheda={aperta.scheda}
+          padroncinoProposto={padroncinoProposto}
+          consegnaPrima={consegnaPrima}
+          onClose={() => setAperta(null)}
+          onSaved={() => { setAperta(null); load(); }}
+          onPdf={stampa}
+        />
+      )}
+    </section>
+  );
+}
+
+// ─── Modulo scheda ────────────────────────────────────
+
+interface RigaDanno { zona: string; descrizione: string; preesistente: boolean; franchigia: string }
+
+const rigaVuota = (): RigaDanno => ({ zona: ZONE_DANNO[0], descrizione: '', preesistente: false, franchigia: '' });
+const daDanno = (d: DannoScheda): RigaDanno => ({
+  zona: d.zona, descrizione: d.descrizione, preesistente: d.preesistente,
+  franchigia: d.franchigia != null && d.franchigia !== '' ? Number(d.franchigia).toFixed(2).replace('.', ',') : '',
+});
+const numEur = (s: string) => { const t = s.trim(); if (!t) return null; const n = Number(t.replace(/\./g, '').replace(',', '.')); return isNaN(n) ? NaN : n; };
+
+function SchedaModal({ mezzo, padroncini, tipoIniziale, scheda, padroncinoProposto, consegnaPrima, onClose, onSaved, onPdf }: {
+  mezzo: MezzoInfo; padroncini: Padroncino[]; tipoIniziale: TipoSchedaMezzo; scheda?: SchedaMezzo;
+  padroncinoProposto?: string | null;
+  consegnaPrima: (data: string, padroncinoId?: string | null, escludi?: string) => SchedaMezzo | null;
+  onClose: () => void; onSaved: () => void; onPdf: (s: SchedaMezzo) => void;
+}) {
+  const user = useAuthStore(s => s.user);
+  const [tipo, setTipo] = useState<TipoSchedaMezzo>(scheda?.tipo ?? tipoIniziale);
+  const [data, setData] = useState(scheda?.data.slice(0, 10) ?? oggi());
+  const [padroncinoId, setPadroncinoId] = useState(scheda ? (scheda.padroncinoId ?? '') : (padroncinoProposto ?? ''));
+  const [autista, setAutista] = useState(scheda?.autista ?? '');
+  const [km, setKm] = useState(scheda?.km != null ? String(scheda.km) : '');
+  const [carburante, setCarburante] = useState<number | null>(scheda?.carburante ?? null);
+  const [dotazioni, setDotazioni] = useState<Record<string, boolean>>(scheda?.dotazioni ?? {});
+  const [danni, setDanni] = useState<RigaDanno[]>(scheda?.danni.map(daDanno) ?? []);
+  const [note, setNote] = useState(scheda?.note ?? '');
+  const [compilataDa, setCompilataDa] = useState(scheda?.compilataDa ?? (user ? `${user.nome} ${user.cognome}`.trim() : ''));
+  const [allegati, setAllegati] = useState<Documento[]>([]);
+  const [nuoviFile, setNuoviFile] = useState<{ file: File; url: string | null }[]>([]);
+  const [preview, setPreview] = useState<PreviewTarget | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [errore, setErrore] = useState('');
+  const fileRef = useRef<HTMLInputElement>(null);
+  const fotoRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (scheda) documentiApi.list(ENTITY_SCHEDA_MEZZO, scheda.id).then(setAllegati).catch(() => setAllegati([]));
+  }, [scheda]);
+  useEffect(() => () => nuoviFile.forEach(f => f.url && URL.revokeObjectURL(f.url)), []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const voci = DOTAZIONI.filter(d => !d.soloElettrico || mezzo.elettrico);
+  const consegnaRif = tipo === 'RICONSEGNA' ? consegnaPrima(data, padroncinoId, scheda?.id) : null;
+  const totale = totaleFranchigie(danni.map(d => ({ ...d, franchigia: numEur(d.franchigia) })));
+
+  const setDanno = (i: number, p: Partial<RigaDanno>) => setDanni(ds => ds.map((d, j) => (j === i ? { ...d, ...p } : d)));
+  const riprendiDanni = () => {
+    if (!consegnaRif) return;
+    const chiave = (d: { zona: string; descrizione: string }) => `${d.zona}|${d.descrizione.trim().toLowerCase()}`;
+    const presenti = new Set(danni.map(chiave));
+    const da = consegnaRif.danni.filter(d => !presenti.has(chiave(d))).map(d => ({ ...daDanno(d), preesistente: true, franchigia: '' }));
+    setDanni(ds => [...da, ...ds]);
+  };
+
+  const aggiungiFile = (list: FileList | null) => {
+    const files = Array.from(list ?? []);
+    setNuoviFile(prev => [...prev, ...files.map(f => ({ file: f, url: f.type.startsWith('image/') ? URL.createObjectURL(f) : null }))]);
+  };
+
+  const salva = async (poiPdf = false) => {
+    if (!data) { setErrore('Indica la data'); return; }
+    const righe = danni.filter(d => d.descrizione.trim());
+    if (righe.some(d => Number.isNaN(numEur(d.franchigia)))) { setErrore('Controlla gli importi delle franchigie'); return; }
+    const kmN = km.trim() ? Number(km.replace(/\./g, '')) : null;
+    if (kmN != null && (isNaN(kmN) || kmN < 0)) { setErrore('Km non validi'); return; }
+    setSaving(true); setErrore('');
+    const payload = {
+      mezzoId: mezzo.id, tipo, data, padroncinoId: padroncinoId || null, autista: autista.trim() || null,
+      km: kmN == null ? null : Math.round(kmN), carburante, dotazioni, note: note.trim() || null, compilataDa: compilataDa.trim() || null,
+      danni: righe.map(d => ({ zona: d.zona, descrizione: d.descrizione.trim(), preesistente: tipo === 'RICONSEGNA' && d.preesistente, franchigia: tipo === 'CONSEGNA' || d.preesistente ? null : numEur(d.franchigia) })),
+    };
+    try {
+      const s = scheda ? await schedeMezziApi.update(scheda.id, payload) : await schedeMezziApi.create(payload);
+      const falliti: string[] = [];
+      for (const { file } of nuoviFile) {
+        try {
+          const f = await comprimi(file);
+          await documentiApi.upload(ENTITY_SCHEDA_MEZZO, s.id, f.name, f, { tipo: f.type.startsWith('image/') ? 'Foto' : 'Allegato' });
+        } catch { falliti.push(file.name); }
+      }
+      if (falliti.length) { alert(`Scheda salvata, ma questi file non sono stati caricati: ${falliti.join(', ')}`); }
+      if (poiPdf) onPdf({ ...s, nAllegati: allegati.length + nuoviFile.length - falliti.length });
+      onSaved();
+    } catch (e: any) {
+      setErrore(e?.message ?? 'Salvataggio non riuscito'); setSaving(false);
+    }
+  };
+
+  const rimuoviAllegato = async (d: Documento) => {
+    if (!confirm(`Eliminare ${d.nome}?`)) return;
+    try { await documentiApi.remove(d.id); setAllegati(a => a.filter(x => x.id !== d.id)); } catch (e: any) { alert(e?.message ?? 'Eliminazione non riuscita'); }
+  };
+
+  const nomePad = padroncini.find(p => p.id === padroncinoId)?.ragioneSociale;
+
+  return (
+    <Modal open onClose={saving ? () => {} : onClose} width={860}
+      title={`${scheda ? 'Scheda di' : 'Nuova scheda di'} ${tipo === 'CONSEGNA' ? 'consegna' : 'riconsegna'} · ${mezzo.targa}`}
+      subtitle={tipo === 'CONSEGNA' ? 'Stato del mezzo quando lo consegnate: i danni segnati qui risultano già presenti alla riconsegna' : 'Stato del mezzo al ritorno: segnate i danni nuovi e le franchigie da addebitare'}>
+      <div className="sm-form">
+        {!scheda && (
+          <div className="sm-seg" role="radiogroup" aria-label="Tipo di scheda">
+            {(['CONSEGNA', 'RICONSEGNA'] as const).map(t => (
+              <button key={t} type="button" role="radio" aria-checked={tipo === t} className={tipo === t ? 'on' : ''} onClick={() => setTipo(t)}>
+                {t === 'CONSEGNA' ? 'Consegna al padroncino' : 'Riconsegna dal padroncino'}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="sm-grid">
+          <label className="sm-f"><span>Data</span><input type="date" className="form-input" value={data} onChange={e => setData(e.target.value)} /></label>
+          <label className="sm-f sm-f2"><span>{tipo === 'CONSEGNA' ? 'Consegnato a' : 'Riconsegnato da'}</span>
+            <select className="form-input" value={padroncinoId} onChange={e => setPadroncinoId(e.target.value)}>
+              <option value="">— Non indicato —</option>
+              {padroncini.map(p => <option key={p.id} value={p.id}>{p.ragioneSociale}</option>)}
+            </select>
+          </label>
+          <label className="sm-f"><span>Autista (se noto)</span><input className="form-input" value={autista} onChange={e => setAutista(e.target.value)} placeholder="Nome di chi lo guidava" /></label>
+          <label className="sm-f"><span>Km</span><input className="form-input" inputMode="numeric" value={km} onChange={e => setKm(e.target.value.replace(/[^\d.]/g, ''))} placeholder="Contachilometri" /></label>
+          <div className="sm-f sm-f2"><span>{mezzo.elettrico ? 'Batteria' : 'Carburante'}</span>
+            <div className="sm-livelli">
+              {LIVELLI.map(l => (
+                <button key={l.v} type="button" className={carburante === l.v ? 'on' : ''} onClick={() => setCarburante(carburante === l.v ? null : l.v)}>{l.label}</button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="sm-sec">
+          <div className="sm-sec-h"><h3>Dotazioni a bordo</h3>
+            <button type="button" className="sm-link" onClick={() => setDotazioni(Object.fromEntries(voci.map(v => [v.key, true])))}>Tutte presenti</button>
+          </div>
+          <div className="sm-dot">
+            {voci.map(v => (
+              <label key={v.key} className="sm-check">
+                <input type="checkbox" checked={!!dotazioni[v.key]} onChange={e => setDotazioni(d => ({ ...d, [v.key]: e.target.checked }))} />{v.label}
+              </label>
+            ))}
+          </div>
+        </div>
+
+        <div className="sm-sec">
+          <div className="sm-sec-h">
+            <h3>Danni {totale > 0 && <span className="sm-tot">Franchigie da addebitare {fmtEur(totale)}</span>}</h3>
+            {consegnaRif && consegnaRif.danni.length > 0 && (
+              <button type="button" className="sm-link" onClick={riprendiDanni}>
+                Riprendi i {consegnaRif.danni.length} danni della consegna del {fmtDate(consegnaRif.data)}
+              </button>
+            )}
+          </div>
+          {tipo === 'RICONSEGNA' && (
+            <div className="sm-hint">
+              {consegnaRif
+                ? <>Consegna di riferimento: {fmtDate(consegnaRif.data)}{consegnaRif.padroncino ? ` a ${consegnaRif.padroncino.ragioneSociale}` : ''} · {consegnaRif.danni.length ? `${consegnaRif.danni.length} danni già segnati` : 'nessun danno segnato'}. I danni «c'era già» non si addebitano.</>
+                : <>Nessuna scheda di consegna precedente per questo mezzo: non si può sapere quali danni c'erano già.</>}
+            </div>
+          )}
+          {danni.length > 0 && (
+            <div className={`sm-danni-t${tipo === 'CONSEGNA' ? ' is-cons' : ''}`}>
+              <div className="sm-dh"><span>Zona</span><span>Descrizione</span>{tipo === 'RICONSEGNA' && <><span>C'era già</span><span>Franchigia €</span></>}<span /></div>
+              {danni.map((d, i) => (
+                <div key={i} className={`sm-dr${d.preesistente ? ' is-gia' : ''}`}>
+                  <select className="form-input" value={d.zona} onChange={e => setDanno(i, { zona: e.target.value })} aria-label="Zona">
+                    {[...new Set([...ZONE_DANNO, d.zona])].map(z => <option key={z}>{z}</option>)}
+                  </select>
+                  <input className="form-input" value={d.descrizione} onChange={e => setDanno(i, { descrizione: e.target.value })} placeholder="es. graffio paraurti, ammaccatura porta…" aria-label="Descrizione" />
+                  {tipo === 'RICONSEGNA' && <>
+                    <label className="sm-check sm-c" title="Danno già presente prima: non si addebita"><input type="checkbox" aria-label="C'era già" checked={d.preesistente} onChange={e => setDanno(i, { preesistente: e.target.checked, franchigia: e.target.checked ? '' : d.franchigia })} /></label>
+                    <input className="form-input sm-num" inputMode="decimal" value={d.franchigia} disabled={d.preesistente} onChange={e => setDanno(i, { franchigia: e.target.value })} placeholder={d.preesistente ? '—' : '0,00'} aria-label="Franchigia" />
+                  </>}
+                  <button type="button" className="sm-del" aria-label="Togli danno" onClick={() => setDanni(ds => ds.filter((_, j) => j !== i))}>×</button>
+                </div>
+              ))}
+            </div>
+          )}
+          <button type="button" className="dm2-btn dm2-btn-sm" style={{ alignSelf: 'flex-start' }} onClick={() => setDanni(ds => [...ds, { ...rigaVuota(), preesistente: false }])}>
+            <Icon name="plus" size={12} />Aggiungi danno
+          </button>
+        </div>
+
+        <div className="sm-sec">
+          <div className="sm-sec-h"><h3>Foto e allegati</h3></div>
+          <input ref={fotoRef} type="file" accept="image/*" multiple hidden onChange={e => { aggiungiFile(e.target.files); e.target.value = ''; }} />
+          <input ref={fileRef} type="file" multiple hidden onChange={e => { aggiungiFile(e.target.files); e.target.value = ''; }} />
+          <div className="sm-foto">
+            {allegati.map(d => (
+              <Thumb key={d.id} doc={d}
+                onOpen={() => setPreview({ title: d.nome, path: `/documenti/${d.id}/download`, fileHint: d.nome, mimeType: d.mimeType, onDownload: () => documentiApi.download(d.id) })}
+                onRemove={() => rimuoviAllegato(d)} />
+            ))}
+            {nuoviFile.map((f, i) => (
+              <div key={`n${i}`} className="sm-thumb is-new">
+                <span className="sm-thumb-img">{f.url ? <img src={f.url} alt={f.file.name} /> : <span className="sm-thumb-file"><Icon name="doc" size={18} /><span>{f.file.name}</span></span>}</span>
+                <button type="button" className="sm-thumb-x" aria-label={`Togli ${f.file.name}`} onClick={() => setNuoviFile(nf => { if (nf[i].url) URL.revokeObjectURL(nf[i].url!); return nf.filter((_, j) => j !== i); })}>×</button>
+              </div>
+            ))}
+            <button type="button" className="sm-add" onClick={() => fotoRef.current?.click()}><Icon name="plus" size={16} />Foto</button>
+            <button type="button" className="sm-add" onClick={() => fileRef.current?.click()}><Icon name="doc" size={16} />File</button>
+          </div>
+          {nuoviFile.length > 0 && <span className="dm2-small dm2-muted">{nuoviFile.length} file da caricare al salvataggio</span>}
+        </div>
+
+        <div className="sm-grid">
+          <label className="sm-f sm-f3"><span>Note</span>
+            <textarea className="form-input" rows={3} value={note} onChange={e => setNote(e.target.value)} style={{ resize: 'vertical', minHeight: 70, paddingTop: 8 }}
+              placeholder={tipo === 'CONSEGNA' ? 'Condizioni generali, pulizia, accordi…' : 'Cosa è successo, accordi sulle franchigie…'} />
+          </label>
+          <label className="sm-f"><span>Compilata da</span><input className="form-input" value={compilataDa} onChange={e => setCompilataDa(e.target.value)} /></label>
+        </div>
+
+        {errore && <div className="sm-err">{errore}</div>}
+        <div className="form-actions" style={{ marginTop: 4 }}>
+          <span className="dm2-small dm2-muted" style={{ marginRight: 'auto', alignSelf: 'center' }}>{nomePad ? `${tipo === 'CONSEGNA' ? 'A' : 'Da'} ${nomePad}` : ''}</span>
+          <button className="btn-outline" onClick={onClose} disabled={saving}>Annulla</button>
+          <button className="btn-outline" onClick={() => salva(true)} disabled={saving}>Salva e stampa PDF</button>
+          <button className="btn-primary" onClick={() => salva(false)} disabled={saving}>{saving ? 'Salvataggio…' : 'Salva scheda'}</button>
+        </div>
+      </div>
+      <DocumentPreview target={preview} onClose={() => setPreview(null)} />
+    </Modal>
+  );
+}

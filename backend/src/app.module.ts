@@ -1,5 +1,6 @@
 import { AziendeModule } from './aziende/aziende.controller';
 import { RegistroMezziModule } from './registro-mezzi/registro-mezzi.module';
+import { SchedeMezziModule } from './schede-mezzi/schede-mezzi.controller';
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { SezioniGuard } from './auth/sezioni.guard';
@@ -50,6 +51,7 @@ import { TaskModule } from './task/task.module';
     CarteEniModule,
     TaskModule,
     RegistroMezziModule,
+    SchedeMezziModule,
     AziendeModule,
   ],
   providers: [
