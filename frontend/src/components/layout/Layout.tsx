@@ -3,7 +3,9 @@ import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import Sidebar, { navItems, useCanSee } from './Sidebar';
 import { useAuthStore } from '../../stores/auth.store';
 import { Icon } from '../ds';
+import MobileNav from './MobileNav';
 import './Layout.css';
+import '../../styles/mobile.css';
 
 /** Percorso in alto: sezione dal menu, più "Dettaglio" per le schede con :id. */
 function useCrumbs() {
@@ -60,6 +62,7 @@ export default function Layout() {
           <Outlet />
         </main>
       </div>
+      <MobileNav />
     </div>
   );
 }

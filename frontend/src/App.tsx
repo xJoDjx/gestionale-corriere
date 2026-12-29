@@ -51,6 +51,7 @@ import LogStorico from './features/log/LogStorico';
 import RicaricheElettriche from './features/ricariche/RicaricheElettriche';
 import CarteEni from './features/carte-eni/CarteEni';
 import Impostazioni from './features/impostazioni/Impostazioni';
+import Altro from './features/altro/Altro';
 import Ricerca from './features/ricerca/Ricerca';
 import StoricoAttivita from './features/storico/StoricoAttivita';
 import AddebitivSospesiPage from './features/addebiti-sospesi/AddebitivSospesi';
@@ -105,6 +106,7 @@ export default function App() {
           <Route path="/storico/:sezione" element={<SezStorico />} />
           <Route path="/esportazione" element={<Sez k="esportazione"><Esportazione /></Sez>} />
           <Route path="/impostazioni" element={<Sez k="impostazioni"><Impostazioni /></Sez>} />
+          <Route path="/altro" element={<Altro />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

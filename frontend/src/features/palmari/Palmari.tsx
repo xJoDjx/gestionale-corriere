@@ -1,4 +1,5 @@
 // src/features/palmari/Palmari.tsx
+import { MOBILE_QUERY } from '../../lib/useIsMobile';
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { palmariApi, noteApi, auditApi, taskApi } from '../../lib/api';
@@ -372,7 +373,7 @@ export default function Palmari() {
                   const futura = !!attiva && attiva.dataInizio.slice(0, 10) > oggi;
                   const nota = ultimaNotaMap[p.id]?.contenuto ?? p.note ?? '';
                   return (
-                    <tr key={p.id} className={`is-clickable${sel?.id === p.id ? ' is-open' : ''}`} onClick={() => setSelId(p.id)} onDoubleClick={() => navigate('/palmari/' + p.id)}>
+                    <tr key={p.id} className={`is-clickable${sel?.id === p.id ? ' is-open' : ''}`} onClick={() => (window.matchMedia(MOBILE_QUERY).matches ? navigate('/palmari/' + p.id) : setSelId(p.id))} onDoubleClick={() => navigate('/palmari/' + p.id)}>
                       <td>
                         <div className="pm2-cod">
                           <span aria-hidden="true" className="pm2-tile" style={{ background: TILE[p.stato] ?? '#A1A1AA' }}><Icon name="palm" size={12} stroke={2.2} /></span>

@@ -40,3 +40,4 @@
 .cp2-table th, .cp2-table td { padding-left: 10px; padding-right: 10px; }
 .cp2-table th:first-child, .cp2-table td:first-child { padding-left: 18px; }
 .cp2-table th:last-child, .cp2-table td:last-child { padding-right: 12px; }
+.cp2-mtot { display: flex; justify-content: space-between; padding: 10px 6px 0; font-size: 14px; color: var(--text-muted); } .cp2-mtot b { color: var(--ink); }

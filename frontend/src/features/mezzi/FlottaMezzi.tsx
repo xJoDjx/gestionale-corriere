@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { mezziApi, noteApi, taskApi, api, aziendeApi } from '../../lib/api';
 import type { Mezzo, MezziStats, TipoPossessoMezzo, Nota, TaskItem, AziendaGruppo } from '../../lib/api';
 import Modal from '../../components/ui/Modal';
+import { useIsMobile } from '../../lib/useIsMobile';
 import NuovoMezzoModal from './NuovoMezzoModal';
 import type { NuovoMezzo } from './NuovoMezzoModal';
 import BulkAssignModal from '../../components/ui/BulkAssignModal';
@@ -13,7 +14,7 @@ import TaskModal from '../../components/ui/TaskModal';
 import type { TaskModalSubmitData } from '../../components/ui/TaskModal';
 import { type AuditEntry, getHumanReadableDescription, fmtDate as fmtDateOra } from '../../lib/auditFormat';
 import {
-  Page, PageHeader, Button, IconButton, Tabs, SegTabs, Empty, Alert, Th, Icon, FilterMenu, C,
+  Page, PageHeader, Button, IconButton, Tabs, SegTabs, Empty, Alert, Th, Icon, FilterMenu, C, MobileSort,
   fmtNum, type Tone, type IconName, PromemoriaButton } from '../../components/ds';
 import TaskList from '../../components/ds/TaskList';
 import './FlottaMezzi.css';
@@ -191,6 +192,7 @@ export default function FlottaMezzi() {
   type SortField = 'azienda' | 'targa' | 'tipo' | 'tipoMezzo' | 'marca' | 'alimentazione' | 'stato' | 'padroncino' | 'assicurazione' | 'revisione' | 'canone' | 'rata' | 'kmPct' | 'kmAggiornatiAl' | 'fineNoleggio' | 'inseritoIl';
   const [sortField, setSortField] = useState<SortField>('targa');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
+  const mobile = useIsMobile();
 
   type ScadenzaTipo = 'Fine Noleggio' | 'Revisione' | 'Assicurazione' | 'Bollo';
   const [scadenzaTab, setScadenzaTab] = useState<ScadenzaTipo>('Assicurazione');
@@ -778,7 +780,7 @@ export default function FlottaMezzi() {
                 icon: ALIM_ICON[a]?.[0] ?? 'goccia', color: ALIM_ICON[a]?.[1] ?? '#71717A',
                 count: contaFiltro(m => m.alimentazione === a),
               }))} />
-            <div className="ds-pop" ref={colPickerRef}>
+            <div className="ds-pop ds-mhide" ref={colPickerRef}>
               <Button size="sm" icon="columns" aria-expanded={colPickerOpen} onClick={() => setColPickerOpen(o => !o)}>Colonne {nColVisibili + 1}/{COL_DEFS.length + 1}</Button>
               {colPickerOpen && (
                 <div className="ds-popmenu" role="menu">
@@ -798,6 +800,51 @@ export default function FlottaMezzi() {
           <SegTabs items={VISTE.map(v => ({ value: v.value, label: v.label, count: contaVista(v.value) }))} value={filtroStato} onChange={setFiltroStato} label="Filtra per stato" />
         </div>
 
+        {mobile && (
+          <div style={{ padding: '0 12px 10px' }}>
+            <MobileSort<SortField>
+              options={[
+                { value: 'targa', label: 'Targa' }, { value: 'marca', label: 'Marca / modello' }, { value: 'tipoMezzo', label: 'Tipo' },
+                { value: 'tipo', label: 'Possesso' }, { value: 'azienda', label: 'Azienda' }, { value: 'alimentazione', label: 'Alimentazione' },
+                { value: 'stato', label: 'Stato' }, { value: 'padroncino', label: 'Assegnato a' }, { value: 'assicurazione', label: 'Assicurazione' },
+                { value: 'revisione', label: 'Revisione' }, { value: 'kmPct', label: 'Km / limite' }, { value: 'kmAggiornatiAl', label: 'Km agg. al' },
+                { value: 'canone', label: 'Canone' }, { value: 'rata', label: 'Rata PDA' }, { value: 'fineNoleggio', label: 'Fine noleggio' }, { value: 'inseritoIl', label: 'Inserito il' },
+              ]}
+              value={sortField} order={sortOrder}
+              onField={f => { setSortField(f); setSortOrder('asc'); }}
+              onToggle={() => setSortOrder(o => (o === 'asc' ? 'desc' : 'asc'))} />
+          </div>
+        )}
+
+        {mobile ? (
+          <ul className="ds-mlist" aria-label="Mezzi">
+            {sorted.length === 0 && <li><Empty>Nessun mezzo trovato</Empty></li>}
+            {sorted.map(m => {
+              const padroncino = m.assegnazioni?.find(a => !a.dataFine)?.padroncino;
+              const statoBadge = STATO_BADGE[m.stato.toUpperCase()] ?? { label: m.stato, cls: '', tone: 'na' as Tone };
+              const statoTono = statoBadge.tone === 'info' ? 'ok' : statoBadge.tone === 'ok' ? 'info' : statoBadge.tone;
+              const alim = m.alimentazione ? (ALIMENTAZIONE_BADGE[m.alimentazione]?.label ?? m.alimentazione) : null;
+              const venduto = m.stato?.toUpperCase() === 'VENDUTO';
+              const chi = venduto && m.venditaAcquirente ? `Venduto a ${m.venditaAcquirente}` : padroncino?.ragioneSociale ?? (m.utilizzatore ? `Utilizzatore: ${m.utilizzatore}` : 'Nessun padroncino');
+              return (
+                <li key={m.id}>
+                  <button type="button" className="ds-mrow" onClick={() => navigate(`/flotta/${m.id}`)}>
+                    <span aria-hidden="true" className="fl-mico"><Icon name="mezzi" size={18} /></span>
+                    <span className="ds-mrow-main">
+                      <span className="ds-mrow-t"><span className="ds-mono">{m.targa}</span><span className="fl-dot" style={{ color: TONO[statoTono][0], fontWeight: 500, fontSize: 12 }}><i style={{ background: TONO[statoTono][1] }} />{statoBadge.label}</span></span>
+                      <span className="ds-mrow-s">{[[m.marca, m.modello].filter(Boolean).join(' '), alim, POSS_LABEL[m.tipoPossesso ?? 'NOLEGGIO']].filter(Boolean).join(' · ')}</span>
+                      <span className="ds-mrow-p" style={{ color: padroncino ? undefined : '#71717A' }}>{chi}</span>
+                    </span>
+                    <span className="ds-mrow-side">
+                      {m.rataNoleggio != null ? fmtEur(m.rataNoleggio) : '—'}
+                      <small>rata PDA</small>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (<>
         {selectedIds.size > 0 && (
           <div className="fl-bulk" role="region" aria-label="Azioni sui mezzi selezionati">
             <span style={{ fontWeight: 600, flex: '1 1 auto' }}>{selectedIds.size} {selectedIds.size === 1 ? 'mezzo selezionato' : 'mezzi selezionati'}</span>
@@ -913,6 +960,7 @@ export default function FlottaMezzi() {
             </tbody>
           </table>
         </div>
+        </>)}
         <div className="ds-foot">Mostrati {filtered.length} di {mezzi.length} mezzi · ordinati per {SORT_LABEL[sortField] ?? sortField}</div>
       </section>
 

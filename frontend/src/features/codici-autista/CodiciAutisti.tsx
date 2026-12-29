@@ -1,4 +1,5 @@
 // src/features/codici-autista/CodiciAutisti.tsx
+import { MOBILE_QUERY } from '../../lib/useIsMobile';
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { codiciAutistaApi, noteApi, auditApi, taskApi } from '../../lib/api';
@@ -317,7 +318,7 @@ export default function CodiciAutisti() {
                   const st = stato(c);
                   const b = bm(c);
                   return (
-                    <tr key={c.id} className={`is-clickable${sel?.id === c.id ? ' is-open' : ''}`} onClick={() => setSelId(c.id)} onDoubleClick={() => navigate('/codici-autista/' + c.id)}>
+                    <tr key={c.id} className={`is-clickable${sel?.id === c.id ? ' is-open' : ''}`} onClick={() => (window.matchMedia(MOBILE_QUERY).matches ? navigate('/codici-autista/' + c.id) : setSelId(c.id))} onDoubleClick={() => navigate('/codici-autista/' + c.id)}>
                       <td>
                         <div className="pm2-cod">
                           <span aria-hidden="true" className="pm2-tile" style={{ flexBasis: 22, height: 22, background: attiva ? (padColor.get(attiva.padroncinoId) ?? C.purple) : '#A1A1AA' }}><Icon name="cod" size={11} stroke={2.4} /></span>
