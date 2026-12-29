@@ -1,5 +1,6 @@
 // src/features/conteggi/ConteggiPage.tsx
 // Lista padroncini attivi nel mese — dati reali dal backend
+import { useIsMobile } from '../../lib/useIsMobile';
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { padronciniApi, taskApi, conteggiApi as conteggiStatsApi } from '../../lib/api';
@@ -13,7 +14,7 @@ import type { TaskModalSubmitData } from '../../components/ui/TaskModal';
 import { generaExcelConteggi } from './generaExcelConteggi';
 import Modal from '../../components/ui/Modal';
 import {
-  Page, PageHeader, Card, CardHead, Kpis, Button, IconButton, SegTabs, Dot, Empty, Alert, Th, Icon, C, fmtEur, SegBar,
+  Page, PageHeader, Card, CardHead, Kpis, Button, IconButton, SegTabs, Dot, Empty, Alert, Th, Icon, C, fmtEur, SegBar, MobileSort,
   type KpiItem, type Tone,
 } from '../../components/ds';
 import TaskList from '../../components/ds/TaskList';
@@ -174,6 +175,7 @@ export default function ConteggiPage() {
   const [search, setSearch] = useState('');
   const [filtroStato, setFiltroStato] = useState('TUTTI');
   const [sortKey, setSortKey] = useState('nome');
+  const mobile = useIsMobile();
   const [sortDir, setSortDir] = useState<SortDir>('asc');
   const handleSort = (col: string) => {
     if (sortKey === col) setSortDir(d => (d === 'asc' ? 'desc' : 'asc'));
@@ -700,6 +702,46 @@ export default function ConteggiPage() {
               <Alert tone="ko" title="Errore di caricamento" actions={<Button size="sm" onClick={loadData}>Riprova</Button>}>{error}</Alert>
             </div>
           ) : (
+            mobile ? (<>
+              <div style={{ padding: '0 12px 10px' }}>
+                <MobileSort<string>
+                  options={[
+                    { value: 'nome', label: 'Padroncino' }, { value: 'stato', label: 'Stato' }, { value: 'mezzi', label: 'Mezzi' }, { value: 'palmari', label: 'Palmari' },
+                    { value: 'fatturato', label: 'Fatturato c/IVA' }, { value: 'addebiti', label: 'Addebiti' }, { value: 'compensazioni', label: 'Compensazioni' }, { value: 'netto', label: 'Netto' },
+                  ]}
+                  value={sortKey} order={sortDir}
+                  onField={k => { setSortKey(k); setSortDir('asc'); }}
+                  onToggle={() => setSortDir(d => (d === 'asc' ? 'desc' : 'asc'))} />
+              </div>
+              <ul className="ds-mlist" aria-label="Conteggi del mese">
+                {sorted.length === 0 && <li><Empty>Nessun padroncino trovato</Empty></li>}
+                {sorted.map(({ padroncino: p, conteggio: c }) => {
+                  const idx = righe.findIndex(r => r.padroncino.id === p.id);
+                  const dismesso = p.attivo === false;
+                  const fin = c?.righe?.length ? calcolaRighe(c.righe) : null;
+                  return (
+                    <li key={p.id}>
+                      <button type="button" className="ds-mrow" onClick={() => navigate(`/conteggi/${p.id}?mese=${mese}`)}>
+                        <span aria-hidden="true" className="cp2-avatar" style={{ background: AVATAR[idx % AVATAR.length], opacity: dismesso ? 0.45 : 1, width: 40, height: 40, flex: 'none', borderRadius: 10 }}>
+                          {p.ragioneSociale.replace(/[^A-Za-z0-9 ]/g, '').split(' ').filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase()}
+                        </span>
+                        <span className="ds-mrow-main">
+                          <span className="ds-mrow-t"><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', color: dismesso ? 'var(--text-muted)' : undefined }}>{p.ragioneSociale}</span></span>
+                          <span style={{ fontSize: 12 }}>
+                            {c?.stato ? <Dot tone={c.stato === 'BOZZA' ? 'warn' : (STATO_TONE[c.stato] ?? 'na')}>{c.stato === 'BOZZA' ? 'Bozza' : (STATI_LABELS[c.stato] ?? c.stato)}</Dot> : <Dot tone="na">Da creare</Dot>}
+                          </span>
+                          <span className="ds-mrow-s">{fin ? `Fatt. ${fmtEur(fin.fatturato)} · addebiti ${fmtEur(fin.addebiti)}` : `${p.mezziAssegnati?.length ?? 0} mezzi · ${p.palmariAssegnati?.length ?? 0} palmari`}</span>
+                        </span>
+                        <span className="ds-mrow-side" style={{ color: c?.netto != null && c.netto < 0 ? '#B91C1C' : undefined }}>{c?.netto != null ? fmtEur(c.netto) : '—'}<small>netto</small></span>
+                      </button>
+                    </li>
+                  );
+                })}
+                {filtered.length > 0 && (
+                  <li className="cp2-mtot"><span>Totale {meseNome}</span><b>{fmtEur(totaliTabella.netto)}</b></li>
+                )}
+              </ul>
+            </>) : (
             <div className="ds-tablewrap">
               <table className="ds-table cp2-table">
                 <thead>
@@ -795,6 +837,7 @@ export default function ConteggiPage() {
                 )}
               </table>
             </div>
+            )
           )}
         </Card>
 

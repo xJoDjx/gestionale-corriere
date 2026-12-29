@@ -136,3 +136,37 @@ button.dm2-doclink:hover { color: #3D63F0; text-decoration: underline; }
 .dm2-vend-docs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .dm2-vend-doc { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 6px; border: 1px solid #EAEAEC; background: #FFFFFF; font: inherit; font-size: 12px; color: #27272A; cursor: pointer; }
 .dm2-vend-doc:hover { border-color: #3D63F0; color: #1D4ED8; }
+
+/* ─── Telefono ─── */
+@media (max-width: 760px) {
+  .dm2-page { padding: 12px 14px 20px; gap: 12px; }
+  .dm2-h1 { font-size: 22px; }
+  .dm2-head { flex-direction: column; align-items: stretch; gap: 10px; }
+  .dm2-head > .dm2-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -14px; padding: 0 14px 2px; }
+  .dm2-head > .dm2-row::-webkit-scrollbar { display: none; }
+  .dm2-head > .dm2-row > * { flex: none; }
+  .dm2-head > .dm2-row > .dm2-btn-primary { order: -1; }
+  .dm2-assbar { flex-wrap: wrap; gap: 10px; }
+  .dm2-assbar .dm2-btn-sm { flex: 1 1 auto; min-height: 40px; }
+  .dm2-g4 { gap: 8px; }
+  .dm2-kpi { padding: 10px 12px !important; gap: 4px !important; }
+  .dm2-kpi-v { font-size: 18px !important; }
+  .dm2-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .dm2-tabs::-webkit-scrollbar { display: none; }
+  .dm2-tab { flex: none; white-space: nowrap; min-height: 44px; }
+  .dm2-f3 { grid-template-columns: minmax(0, 1fr); }
+  .dm2-s3 { grid-column: auto; }
+  .dm2-avviso { flex-wrap: wrap; }
+  /* Info mezzo: l'elenco delle sezioni diventa una fila di pulsanti sopra il modulo */
+  .dm2-g4:has(> .dm2-sezioni) { grid-template-columns: minmax(0, 1fr); }
+  .dm2-sezioni { flex-direction: row; overflow-x: auto; scrollbar-width: none; padding: 6px; gap: 4px; }
+  .dm2-sezioni::-webkit-scrollbar { display: none; }
+  .dm2-sezioni > .dm2-col:first-child { display: none; }
+  .dm2-sez { flex: none; padding: 8px 10px; }
+  .dm2-sez .dm2-small { display: none; }
+  .dm2-form { padding: 14px !important; }
+  /* righe di storico/assegnazioni: si impilano */
+  .dm2-ev, .dm2-ev-full, .dm2-ev-ass, .dm2-ev-doc { grid-template-columns: 26px minmax(0, 1fr) !important; row-gap: 2px; padding: 10px 14px; }
+  .dm2-ev > *:nth-child(n+3) { grid-column: 2; }
+  .dm2-ev-aut { text-align: left; }
+}

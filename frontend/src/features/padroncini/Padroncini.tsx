@@ -8,7 +8,8 @@ import type { PadroncinoMezzo, PadroncinoPalmare, PadroncinoCodiceAutista } from
 import LogEntita from '../log/LogEntita';
 import DocumentPreview from '../../components/ui/DocumentPreview';
 import type { PreviewTarget } from '../../components/ui/DocumentPreview';
-import { Page, PageHeader, Card, Kpis, Button, SegTabs, Tabs, SearchBox, Select, Th, Dot, Empty, Alert, Tile, Icon, BarStrip, C, useSort, fmtEur as fmtEur2, fmtNum as fmtNum2 } from '../../components/ds';
+import { useIsMobile } from '../../lib/useIsMobile';
+import { Page, PageHeader, Card, Kpis, Button, SegTabs, Tabs, SearchBox, Select, Th, Dot, Empty, Alert, Tile, Icon, BarStrip, C, useSort, MobileSort, fmtEur as fmtEur2, fmtNum as fmtNum2 } from '../../components/ds';
 import type { Tone, IconName } from '../../components/ds';
 import './Padroncini2.css';
 import {
@@ -2099,6 +2100,7 @@ export function PadroncinoDetail({
 // ─── PAGINA PRINCIPALE ────────────────────────────────
 export default function PadronciniPage() {
   const navigate = useNavigate();
+  const mobile = useIsMobile();
   const [padroncini, setPadroncini] = useState<Padroncino[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -2200,7 +2202,7 @@ export default function PadronciniPage() {
   const nAlert = padroncini.filter(conAlert).length;
 
   const righe = filtro === 'ALERT' ? filtered.filter(conAlert) : filtered;
-  const { sorted, sort, toggle } = useSort<Padroncino, SortK>(righe, (p, k) => {
+  const { sorted, sort, toggle, setSort } = useSort<Padroncino, SortK>(righe, (p, k) => {
     switch (k) {
       case 'nome': return p.ragioneSociale.toLowerCase();
       case 'stato': return p.attivo ? 0 : 1;
@@ -2284,6 +2286,45 @@ export default function PadronciniPage() {
           />
           <SearchBox value={search} onChange={setSearch} placeholder="Cerca per nome, codice o P. IVA…" width={300} />
         </div>
+        {mobile ? (<>
+          <div style={{ padding: '0 12px 10px' }}>
+            <MobileSort<SortK>
+              options={[
+                { value: 'nome', label: 'Padroncino' }, { value: 'stato', label: 'Stato' }, { value: 'durc', label: 'DURC' }, { value: 'dvr', label: 'DVR' },
+                { value: 'palmari', label: 'Palmari' }, { value: 'mezzi', label: 'Mezzi' }, { value: 'autisti', label: 'Autisti' }, { value: 'fatturato', label: 'Fatturato totale' },
+              ]}
+              value={sort.key} order={sort.dir}
+              onField={k => setSort({ key: k, dir: 'asc' })}
+              onToggle={() => setSort(s => ({ ...s, dir: s.dir === 'asc' ? 'desc' : 'asc' }))} />
+          </div>
+          <ul className="ds-mlist" aria-label="Padroncini">
+            {sorted.length === 0 && <li><Empty>Nessun padroncino trovato</Empty></li>}
+            {sorted.map((p, i) => {
+              const durc = docDurc(p);
+              const dvr = docDvr(p);
+              const nM = p.mezziAssegnati?.filter((m) => !m.dataFine).length ?? 0;
+              const nP = p.palmariAssegnati?.filter((m) => !m.dataFine).length ?? 0;
+              const nA = p.codiciAutista?.filter((a) => !a.dataFine).length ?? 0;
+              return (
+                <li key={p.id}>
+                  <button type="button" className="ds-mrow" onClick={() => navigate(`/padroncini/${p.id}`)}>
+                    <span aria-hidden="true" className="pl2-av" style={{ background: p.attivo ? AV[i % 7] : '#A1A1AA', width: 40, height: 40, flex: 'none', borderRadius: 10, fontSize: 13 }}>{iniz(p.ragioneSociale)}</span>
+                    <span className="ds-mrow-main">
+                      <span className="ds-mrow-t"><span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.ragioneSociale}</span></span>
+                      <span className="ds-mrow-s">{nM} mezzi · {nP} palmari · {nA} autisti</span>
+                      <span style={{ display: 'flex', gap: 10, flexWrap: 'wrap', fontSize: 12 }}>
+                        <Dot tone={p.attivo ? 'ok' : 'na'}>{p.attivo ? 'Attivo' : 'Dismesso'}</Dot>
+                        <Dot tone={durc.tone}>DURC {durc.t.toLowerCase()}</Dot>
+                        <Dot tone={dvr.tone}>DVR {dvr.t.toLowerCase()}</Dot>
+                      </span>
+                    </span>
+                    <span className="ds-mrow-side">{p.fatturatoTotale != null ? fmtEur2(p.fatturatoTotale) : '—'}<small>fatturato</small></span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </>) : (
         <div className="ds-tablewrap">
           <table className="ds-table pl2-table">
             <thead>
@@ -2332,6 +2373,7 @@ export default function PadronciniPage() {
             </tbody>
           </table>
         </div>
+        )}
         <div className="pl2-foot">{sorted.length} di {padroncini.length} padroncini · fatturato con IVA di tutti i conteggi</div>
       </Card>
 

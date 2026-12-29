@@ -99,3 +99,5 @@ tr:hover .fl-targa-link { color: var(--primary); }
 .fl-az i { width: 8px; height: 8px; border-radius: 2px; flex: none; }
 .fl-az-miss { display: inline-block; padding: 1px 7px; border-radius: 999px; background: #FFF7ED; color: #9A3412; font-size: 11.5px; font-weight: 500; }
 .fl-vend { font-size: 12.5px; color: #B91C1C; }
+.fl-mico { width: 40px; height: 40px; flex: none; border-radius: 10px; background: #CCFBF1; color: #0F766E; display: inline-flex; align-items: center; justify-content: center; }
+@media (max-width: 760px) { .fl-riep-link { display: none; } #fl-tabella .ds-cardhead { padding: 12px 12px 6px !important; } #fl-tabella .ds-cardsub { display: none; } }

@@ -307,7 +307,7 @@ export function SegBar({ parts, height = 8 }: { parts: { value: number; color: s
 export function Spark({ values, color }: { values: number[]; color: string }) {
   const max = Math.max(1, ...values);
   return (
-    <div aria-hidden="true" style={{ display: 'flex', alignItems: 'flex-end', gap: 2 }}>
+    <div aria-hidden="true" className="ds-spark" style={{ display: 'flex', alignItems: 'flex-end', gap: 2 }}>
       {values.map((v, i) => {
         const n = Math.max(1, Math.round((v / max) * 7));
         const last = i === values.length - 1;
@@ -404,5 +404,26 @@ export function PromemoriaButton({ aperti, onClick }: { aperti: number; onClick:
       <span>Promemoria</span>
       {on && <span className="ds-promem-n" aria-label={`${aperti} da fare`}>{aperti}</span>}
     </button>
+  );
+}
+
+// ─── Telefono: ordinamento al posto delle intestazioni cliccabili ───
+/** Menu «Ordina per» + verso, usato sopra gli elenchi a schede su telefono (stessi campi delle colonne). */
+export function MobileSort<T extends string>({ options, value, order, onField, onToggle }: {
+  options: { value: T; label: string }[]; value: T; order: 'asc' | 'desc';
+  onField: (v: T) => void; onToggle: () => void;
+}) {
+  return (
+    <div className="ds-msort">
+      <label className="ds-msort-sel">
+        <span>Ordina per</span>
+        <select value={value} onChange={e => onField(e.target.value as T)}>
+          {options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+      </label>
+      <button type="button" className="ds-btn ds-msort-dir" onClick={onToggle} aria-label={order === 'asc' ? 'Ordine crescente: inverti' : 'Ordine decrescente: inverti'}>
+        <Icon name={order === 'asc' ? 'chevUp' : 'chevDown'} size={14} />{order === 'asc' ? 'Cresc.' : 'Decresc.'}
+      </button>
+    </div>
   );
 }

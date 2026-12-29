@@ -195,3 +195,23 @@
 .dc2-numbox.is-neg .dc2-numfmt { color: #B91C1C; }
 .dc2-page .dc-excel-select { padding-right: 4px; }
 .dc2-page select.dc-excel-num { text-align: left; }
+
+/* ─── Telefono ─── */
+@media (max-width: 760px) {
+  .dc2-page { padding: 12px 14px 20px; gap: 12px; }
+  .dc2-h1 { font-size: 21px; }
+  .dc2-head { flex-direction: column; align-items: stretch; gap: 10px; }
+  .dc2-head > .dc2-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -14px; padding: 0 14px 2px; }
+  .dc2-head > .dc2-row::-webkit-scrollbar { display: none; }
+  .dc2-head > .dc2-row > * { flex: none; }
+  .dc2-head > .dc2-row > .dc2-btn-primary { order: -1; }
+  .dc2-saldo { padding: 16px; gap: 12px 18px; }
+  .dc2-saldo-val { font-size: 26px; }
+  .dc2-g4 { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .dc2-s3 { grid-column: auto; }
+  .dc2-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .dc2-tabs::-webkit-scrollbar { display: none; }
+  .dc2-tab { flex: none; white-space: nowrap; min-height: 44px; }
+  .dc2-ev { grid-template-columns: 26px minmax(0, 1fr) !important; row-gap: 2px; padding: 10px 14px; }
+  .dc2-ev > *:nth-child(n+3) { grid-column: 2; }
+}
