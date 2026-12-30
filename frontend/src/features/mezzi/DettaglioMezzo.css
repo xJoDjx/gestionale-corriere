@@ -171,23 +171,38 @@ button.dm2-doclink:hover { color: #3D63F0; text-decoration: underline; }
   .dm2-ev-aut { text-align: left; }
 }
 
-/* ─── Contratti delle assegnazioni ─── */
-.dm2-ass-blocco { border-bottom: 1px solid #F0F0F1; }
-.dm2-ass-blocco > .dm2-ev { border-bottom: 0; }
-.dm2-contr { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 0 18px 12px 58px; }
-.dm2-contr-lab { font-size: 11.5px; font-weight: 600; color: #8A8A93; text-transform: uppercase; letter-spacing: .03em; }
-.dm2-contr-item { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
-.dm2-contr-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 360px; padding: 4px 10px; border-radius: 8px; border: 1px solid #E4E4E7; background: #FFFFFF; font: inherit; font-size: 12.5px; color: #27272A; cursor: pointer; min-width: 0; }
+/* ─── Assegnazioni con contratto ─── */
+.dm2-ass { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 14px 18px; border-top: 1px solid #F0F0F1; }
+.dm2-ass.is-attiva { background: #FBFEFC; }
+.dm2-ass-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.dm2-ass-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-height: 28px; }
+.dm2-ass-nome { font-size: 14px; font-weight: 600; }
+.dm2-ass-sub { font-size: 13px; color: #52525B; }
+.dm2-ass-sub b { color: #0B0B0C; font-weight: 600; }
+.dm2-ass-acts { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+.dm2-contr { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin-top: 6px; }
+.dm2-contr-item { display: inline-flex; align-items: center; gap: 2px; min-width: 0; max-width: 100%; }
+.dm2-contr-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 380px; min-width: 0; height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid #E4E4E7; background: #FFFFFF; font: inherit; font-size: 12.5px; color: #27272A; cursor: pointer; }
 .dm2-contr-chip svg { flex: none; }
-.dm2-contr-nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .dm2-contr-chip.is-ok { border-color: #BBF7D0; background: #F0FDF4; color: #14532D; }
 .dm2-contr-chip:hover { border-color: #3D63F0; }
-.dm2-contr-manca { color: #C2410C; font-weight: 600; }
+.dm2-contr-nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.dm2-contr-acts { display: inline-flex; gap: 0; }
+.dm2-contr-acts button { width: 30px; height: 30px; border: 0; border-radius: 7px; background: none; color: #71717A; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.dm2-contr-acts button:hover { background: #F4F4F5; color: #0B0B0C; }
+.dm2-contr-acts button.is-danger:hover { background: #FEF2F2; color: #B91C1C; }
+.dm2-contr-vuoto { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 8px; border: 1px dashed #D4D4D8; font-size: 12.5px; color: #71717A; }
+.dm2-contr-vuoto.is-manca { border-color: #FDBA74; background: #FFF7ED; color: #C2410C; font-weight: 500; }
+.dm2-contr-add { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; border: 0; border-radius: 8px; background: none; font: inherit; font-size: 12.5px; font-weight: 500; color: #2563EB; cursor: pointer; }
+.dm2-contr-add:hover { background: #EFF6FF; }
+.dm2-contr-add:disabled { color: #A1A1AA; cursor: default; }
 .dm2-contr-sciolti { display: flex; flex-direction: column; gap: 8px; margin: 0 18px 12px; padding: 12px 14px; border-radius: 12px; background: #FFF7ED; border: 1px solid #FED7AA; }
 .dm2-contr-sc-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .dm2-contr-sc-row .dm2-sel { flex: 1 1 220px; min-width: 0; height: 34px; }
 @media (max-width: 760px) {
-  .dm2-contr { padding: 0 14px 12px 50px; }
+  .dm2-ass { grid-template-columns: 28px minmax(0, 1fr); padding: 12px 14px; }
+  .dm2-ass-acts { grid-column: 2; }
   .dm2-contr-chip { max-width: 100%; }
+  .dm2-contr-item { flex-wrap: nowrap; width: 100%; }
   .dm2-contr-sciolti { margin: 0 12px 12px; }
 }
