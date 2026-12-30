@@ -1064,57 +1064,70 @@ export default function DettaglioMezzo() {
                 ))}
               </div>
             )}
-            {assegnazioni.map(a => (<div key={a.id} className="dm2-ass-blocco">
-              <div className="dm2-ev dm2-ev-ass">
-                <TileSq d={PATH.ass} c={a.dataFine ? COL.GR : COL.V} icon={12} />
-                <span className="dm2-ev-data">{fmtDate(a.dataInizio)}</span>
-                <StatusTag tone={a.dataFine ? 'na' : 'ok'}>{a.dataFine ? 'Chiusa' : 'In corso'}</StatusTag>
-                <button type="button" className="dm2-ev-tit dm2-link" onClick={() => navigate(`/padroncini/${a.padroncino.id}`)}>{a.padroncino.ragioneSociale}</button>
-                {correggiAss?.id === a.id ? (
-                  <span className="dm2-ev-val dm2-row" style={{ gap: 6 }}>
-                    <input type="date" className="dm2-input" aria-label="Data di inizio" value={correggiAss.dataInizio} onChange={e => setCorreggiAss(c => c && ({ ...c, dataInizio: e.target.value }))} />
-                    <span className="dm2-muted">→</span>
-                    {a.dataFine
-                      ? <input type="date" className="dm2-input" aria-label="Data di fine" value={correggiAss.dataFine} onChange={e => setCorreggiAss(c => c && ({ ...c, dataFine: e.target.value }))} />
-                      : <span className="dm2-muted">in corso</span>}
-                  </span>
-                ) : (
-                  <span className="dm2-ev-val">
-                    {a.dataFine ? `Dal ${fmtDate(a.dataInizio)} al ${fmtDate(a.dataFine)}` : `Dal ${fmtDate(a.dataInizio)}${rata != null ? ` · rata ${fmtEur(rata)}` : ''}`}
-                    {!a.dataFine && a.dataInizio.slice(0, 10) > new Date().toISOString().slice(0, 10) && <span style={{ color: '#C2410C', fontWeight: 600 }}> · data nel futuro</span>}
-                  </span>
-                )}
-                <span className="dm2-row" style={{ gap: 6, justifyContent: 'flex-end' }}>
-                  {correggiAss?.id === a.id ? (<>
+            {assegnazioni.map(a => {
+              const inCorso = !a.dataFine;
+              const editing = correggiAss?.id === a.id;
+              const contr = contrattiDi(a.id);
+              const durata = (() => {
+                const g = Math.max(1, Math.round(((a.dataFine ? new Date(a.dataFine) : new Date()).getTime() - new Date(a.dataInizio).getTime()) / 86400000) + 1);
+                return g < 60 ? `${g} giorni` : `${Math.round(g / 30.44)} mesi`;
+              })();
+              return (
+              <div key={a.id} className={`dm2-ass${inCorso ? ' is-attiva' : ''}`}>
+                <TileSq d={PATH.ass} c={inCorso ? COL.V : COL.GR} icon={13} />
+                <div className="dm2-ass-main">
+                  <div className="dm2-ass-top">
+                    <button type="button" className="dm2-ass-nome dm2-link" onClick={() => navigate(`/padroncini/${a.padroncino.id}`)}>{a.padroncino.ragioneSociale}</button>
+                    <StatusTag tone={inCorso ? 'ok' : 'na'}>{inCorso ? 'In corso' : 'Chiusa'}</StatusTag>
+                  </div>
+                  {editing ? (
+                    <span className="dm2-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                      <input type="date" className="dm2-input" aria-label="Data di inizio" value={correggiAss.dataInizio} onChange={e => setCorreggiAss(c => c && ({ ...c, dataInizio: e.target.value }))} />
+                      <span className="dm2-muted">→</span>
+                      {a.dataFine
+                        ? <input type="date" className="dm2-input" aria-label="Data di fine" value={correggiAss.dataFine} onChange={e => setCorreggiAss(c => c && ({ ...c, dataFine: e.target.value }))} />
+                        : <span className="dm2-muted">in corso</span>}
+                    </span>
+                  ) : (
+                    <span className="dm2-ass-sub">
+                      {a.dataFine ? `Dal ${fmtDate(a.dataInizio)} al ${fmtDate(a.dataFine)}` : `Dal ${fmtDate(a.dataInizio)}`} · {durata}
+                      {inCorso && rata != null && <> · rata <b>{fmtEur(rata)}</b></>}
+                      {inCorso && a.dataInizio.slice(0, 10) > new Date().toISOString().slice(0, 10) && <span style={{ color: '#C2410C', fontWeight: 600 }}> · data nel futuro</span>}
+                    </span>
+                  )}
+                  <div className="dm2-contr">
+                    {contr.map(d => (
+                      <span key={d.id} className="dm2-contr-item">
+                        <button type="button" className="dm2-contr-chip is-ok" title={`Apri · caricato il ${fmtDate(d.createdAt)}`} onClick={() => setAnteprima({ title: d.nome, path: `/documenti/${d.id}/download`, fileHint: d.nome, mimeType: d.mimeType, onDownload: () => documentiApi.download(d.id) })}>
+                          <Svg d={PATH.doc} size={12} /><span className="dm2-contr-nome">{d.nome}</span>
+                        </button>
+                        <span className="dm2-contr-acts">
+                          <button type="button" aria-label={`Scarica ${d.nome}`} title="Scarica" onClick={() => documentiApi.download(d.id)}><Svg d={PATH.download} size={13} /></button>
+                          <button type="button" aria-label={`Riporta ${d.nome} nei documenti del mezzo`} title="Scollega (torna nei documenti del mezzo)" onClick={() => spostaContratto(d, null)}><Svg d={PATH.swap} size={13} /></button>
+                          <button type="button" className="is-danger" aria-label={`Elimina ${d.nome}`} title="Elimina il contratto" onClick={() => eliminaContratto(d)}><Svg d={PATH.trash} size={13} /></button>
+                        </span>
+                      </span>
+                    ))}
+                    {contr.length === 0 && <span className={`dm2-contr-vuoto${inCorso ? ' is-manca' : ''}`}><Svg d={PATH.doc} size={12} />{inCorso ? 'Contratto non caricato' : 'Nessun contratto'}</span>}
+                    <button type="button" className="dm2-contr-add" disabled={caricaContr === a.id}
+                      onClick={() => { contrPerAss.current = a.id; contrFileRef.current?.click(); }}>
+                      <Svg d={PATH.upload} size={12} />{caricaContr === a.id ? 'Caricamento…' : contr.length ? 'Aggiungi file' : 'Carica contratto'}
+                    </button>
+                  </div>
+                </div>
+                <div className="dm2-ass-acts">
+                  {editing ? (<>
                     <button type="button" className="dm2-btn dm2-btn-xs" onClick={() => setCorreggiAss(null)}>Annulla</button>
                     <button type="button" className="dm2-btn dm2-btn-xs dm2-btn-primary" disabled={!correggiAss.dataInizio} onClick={salvaCorrezioneAss}>Salva date</button>
-                  </>) : (
-                    <button type="button" className="dm2-btn dm2-btn-xs dm2-btn-icon" aria-label="Correggi le date" title="Correggi le date (senza chiudere)" onClick={() => setCorreggiAss({ id: a.id, dataInizio: a.dataInizio.slice(0, 10), dataFine: a.dataFine ? a.dataFine.slice(0, 10) : '', inCorso: !a.dataFine })}><Svg d={PATH.edit} size={12} /></button>
-                  )}
-                  {!a.dataFine && correggiAss?.id !== a.id && <button type="button" className="dm2-btn dm2-btn-xs" onClick={() => handleChiudiAssegnazione(a.id, a.padroncino.ragioneSociale, a.dataInizio)}>Chiudi</button>}
-                  <button type="button" className="dm2-btn dm2-btn-xs dm2-btn-icon dm2-btn-danger" aria-label={`Elimina assegnazione a ${a.padroncino.ragioneSociale}`} title="Elimina dall'archivio" onClick={() => handleEliminaAssegnazione(a.id, a.padroncino.ragioneSociale)}><Svg d={PATH.trash} size={12} /></button>
-                </span>
+                  </>) : (<>
+                    {inCorso && <button type="button" className="dm2-btn dm2-btn-xs" onClick={() => handleChiudiAssegnazione(a.id, a.padroncino.ragioneSociale, a.dataInizio)}>Chiudi</button>}
+                    <button type="button" className="dm2-btn dm2-btn-xs dm2-btn-icon" aria-label="Correggi le date" title="Correggi le date (senza chiudere)" onClick={() => setCorreggiAss({ id: a.id, dataInizio: a.dataInizio.slice(0, 10), dataFine: a.dataFine ? a.dataFine.slice(0, 10) : '', inCorso })}><Svg d={PATH.edit} size={12} /></button>
+                    <button type="button" className="dm2-btn dm2-btn-xs dm2-btn-icon dm2-btn-danger" aria-label={`Elimina assegnazione a ${a.padroncino.ragioneSociale}`} title="Elimina dall'archivio" onClick={() => handleEliminaAssegnazione(a.id, a.padroncino.ragioneSociale)}><Svg d={PATH.trash} size={12} /></button>
+                  </>)}
+                </div>
               </div>
-              <div className="dm2-contr">
-                <span className="dm2-contr-lab">Contratto</span>
-                {contrattiDi(a.id).map(d => (
-                  <span key={d.id} className="dm2-contr-item">
-                    <button type="button" className="dm2-contr-chip is-ok" title="Apri il contratto" onClick={() => setAnteprima({ title: d.nome, path: `/documenti/${d.id}/download`, fileHint: d.nome, mimeType: d.mimeType, onDownload: () => documentiApi.download(d.id) })}>
-                      <Svg d={PATH.doc} size={12} /><span className="dm2-contr-nome">{d.nome}</span>
-                    </button>
-                    <span className="dm2-small dm2-muted" title="Caricato il">car. {fmtDate(d.createdAt)}</span>
-                    <button type="button" className="dm2-btn dm2-btn-xs dm2-btn-icon" aria-label={`Scarica ${d.nome}`} title="Scarica" onClick={() => documentiApi.download(d.id)}><Svg d={PATH.download} size={12} /></button>
-                    <button type="button" className="dm2-btn dm2-btn-xs dm2-btn-icon" aria-label={`Riporta ${d.nome} nei documenti del mezzo`} title="Scollega (torna nei documenti del mezzo)" onClick={() => spostaContratto(d, null)}><Svg d={PATH.swap} size={12} /></button>
-                    <button type="button" className="dm2-btn dm2-btn-xs dm2-btn-icon dm2-btn-danger" aria-label={`Elimina ${d.nome}`} title="Elimina il contratto" onClick={() => eliminaContratto(d)}><Svg d={PATH.trash} size={12} /></button>
-                  </span>
-                ))}
-                {contrattiDi(a.id).length === 0 && <span className={`dm2-small ${!a.dataFine ? 'dm2-contr-manca' : 'dm2-muted'}`}>{!a.dataFine ? 'Non caricato' : 'Nessun contratto'}</span>}
-                <button type="button" className="dm2-btn dm2-btn-xs" disabled={caricaContr === a.id}
-                  onClick={() => { contrPerAss.current = a.id; contrFileRef.current?.click(); }}>
-                  <Svg d={PATH.upload} size={12} />{caricaContr === a.id ? 'Caricamento…' : contrattiDi(a.id).length ? 'Aggiungi file' : 'Carica contratto'}
-                </button>
-              </div>
-            </div>))}
+              );
+            })}
           </section>
       )}
 
