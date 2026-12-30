@@ -966,6 +966,14 @@ export const documentiApi = {
   list: (entityType: string, entityId: string) =>
     api.get<Documento[]>(`/documenti?entityType=${entityType}&entityId=${entityId}`),
 
+  /** Documenti di più entità dello stesso tipo (es. i contratti di tutte le assegnazioni di un mezzo) */
+  multi: (entityType: string, ids: string[]) =>
+    ids.length ? api.get<Documento[]>(`/documenti/multi?entityType=${entityType}&ids=${ids.map(encodeURIComponent).join(',')}`) : Promise.resolve([] as Documento[]),
+
+  /** Collega un documento a un'assegnazione del mezzo (o lo riporta nei documenti del mezzo) */
+  sposta: (id: string, entityType: 'mezzo' | 'assegnazione_mezzo', entityId: string) =>
+    api.post<Documento>(`/documenti/${id}/sposta`, { entityType, entityId }),
+
   upload: async (
     entityType: string,
     entityId: string,

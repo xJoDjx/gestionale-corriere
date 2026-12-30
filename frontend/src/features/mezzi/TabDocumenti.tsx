@@ -6,7 +6,8 @@ import Modal from '../../components/ui/Modal';
 import DocumentPreview from '../../components/ui/DocumentPreview';
 import type { PreviewTarget } from '../../components/ui/DocumentPreview';
 
-const TIPI_DOC = ['ASSICURAZIONE', 'REVISIONE', 'BOLLO', 'LIBRETTO', 'CONTRATTO', 'ALTRO'];
+const TIPI_DOC = ['ASSICURAZIONE', 'REVISIONE', 'BOLLO', 'LIBRETTO', 'CONTRATTO', 'CONTRATTO_LOCATORE', 'ALTRO'];
+const TIPI_NOME: Record<string, string> = { ASSICURAZIONE: 'Assicurazione', REVISIONE: 'Revisione', BOLLO: 'Bollo', LIBRETTO: 'Libretto', CONTRATTO: 'Contratto (padroncino)', CONTRATTO_LOCATORE: 'Contratto col locatore', ALTRO: 'Altro' };
 
 const fmtSize = (b?: number | null) => {
   if (!b) return '';
@@ -67,7 +68,7 @@ const MetaFields = ({
         <label className="form-label">Tipo</label>
         <select className="form-input" value={vTipo} onChange={(e) => setVTipo(e.target.value)}>
           <option value="">— seleziona —</option>
-          {TIPI_DOC.map((t) => <option key={t}>{t}</option>)}
+          {TIPI_DOC.map((t) => <option key={t} value={t}>{TIPI_NOME[t] ?? t}</option>)}
         </select>
       </div>
       <div>
@@ -219,7 +220,7 @@ export default function TabDocumenti({ mezzoId, onDocsChange }: Props) {
     }
   };
 
-  const TIPO_LABEL: Record<string, string> = { ASSICURAZIONE: 'Assicurazione', REVISIONE: 'Revisione', BOLLO: 'Bollo', LIBRETTO: 'Libretto', CONTRATTO: 'Contratto', ALTRO: 'Altro' };
+  const TIPO_LABEL: Record<string, string> = { ASSICURAZIONE: 'Assicurazione', REVISIONE: 'Revisione', BOLLO: 'Bollo', LIBRETTO: 'Libretto', CONTRATTO: 'Contratto (padroncino)', CONTRATTO_LOCATORE: 'Contratto col locatore', ALTRO: 'Altro' };
   const D_DOC = 'M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5';
   const ico = (d: string, size = 12, sw = 2) => (
     <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
@@ -265,7 +266,7 @@ export default function TabDocumenti({ mezzoId, onDocsChange }: Props) {
             const tone = expired ? ['#B91C1C', '#E5484D'] : expiring ? ['#C2410C', '#EA6A2A'] : ['#15803D', '#15A06A'];
             return (
               <div key={doc.id} className="dm2-ev dm2-ev-doc">
-                <span aria-hidden="true" className="dm2-tile" style={{ width: 26, height: 26, borderRadius: 7, background: doc.tipo === 'CONTRATTO' ? '#7C5CF0' : doc.mimeType?.includes('image') ? '#0E9494' : '#3D63F0' }}>{ico(D_DOC, 12, 2.4)}</span>
+                <span aria-hidden="true" className="dm2-tile" style={{ width: 26, height: 26, borderRadius: 7, background: doc.tipo === 'CONTRATTO' || doc.tipo === 'CONTRATTO_LOCATORE' ? '#7C5CF0' : doc.mimeType?.includes('image') ? '#0E9494' : '#3D63F0' }}>{ico(D_DOC, 12, 2.4)}</span>
                 <span className="dm2-ev-data">{fmtDate(doc.createdAt)}</span>
                 <span className="dm2-small dm2-muted">{doc.tipo ? (TIPO_LABEL[doc.tipo] ?? doc.tipo) : '—'}</span>
                 <span className="dm2-col" style={{ minWidth: 0 }}>
