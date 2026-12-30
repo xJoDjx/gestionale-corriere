@@ -1,6 +1,6 @@
 import {
   Controller, Get, Post, Patch, Delete, Param, Query, Res,
-  UseInterceptors, UploadedFile, Body,
+  UseInterceptors, UploadedFile, Body, Req, BadRequestException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
@@ -45,6 +45,19 @@ export class DocumentiController {
   @Get('conteggio')
   async conteggio(@Query('entityType') entityType: string) {
     return this.svc.contaPerEntita(entityType);
+  }
+
+  /** Documenti di più entità dello stesso tipo: ?entityType=assegnazione_mezzo&ids=a,b,c */
+  @Get('multi')
+  async multi(@Query('entityType') entityType: string, @Query('ids') ids: string) {
+    return this.svc.findByEntities(entityType, (ids ?? '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 200));
+  }
+
+  /** Collega un documento all'assegnazione del mezzo (o lo riporta nei documenti del mezzo) */
+  @Post(':id/sposta')
+  async sposta(@Param('id') id: string, @Body() body: { entityType: string; entityId: string }, @Req() req: any) {
+    if (!body?.entityType || !body?.entityId) throw new BadRequestException('Destinazione mancante');
+    return this.svc.sposta(id, body.entityType, body.entityId, req.user?.id ?? 'system');
   }
 
   @Get(':id/download')

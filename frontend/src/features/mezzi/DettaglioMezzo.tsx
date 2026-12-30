@@ -1,5 +1,5 @@
 // src/features/mezzi/DettaglioMezzo.tsx — Scheda mezzo (grafica restyling), logica API invariata
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { api, mezziApi, padronciniApi, noteApi, documentiApi, auditApi, taskApi, aziendeApi, schedeMezziApi } from '../../lib/api';
@@ -8,6 +8,9 @@ import type { Mezzo, Padroncino, Nota, Documento, AuditLogEntry } from '../../li
 import { fmtDate, fmtEur, fmtNum } from '../../components/ds';
 import type { Tone } from '../../components/ds';
 import Modal from '../../components/ui/Modal';
+import DocumentPreview from '../../components/ui/DocumentPreview';
+import type { PreviewTarget } from '../../components/ui/DocumentPreview';
+
 import ChiudiAssegnazioneModal from '../../components/ui/ChiudiAssegnazioneModal';
 import TabSchede from './TabSchede';
 import VendiMezzoModal, { TIPO_DOC_VENDITA, testoImportiVendita } from './VendiMezzoModal';
@@ -226,6 +229,9 @@ function ContrattoModal({
 
 // ─── PAGINA PRINCIPALE ────────────────────────────────────────────────────────
 
+/** I contratti di ogni assegnazione sono documenti collegati all'assegnazione */
+const ENTITY_ASS = 'assegnazione_mezzo';
+
 const COL = { B: '#3D63F0', V: '#15A06A', O: '#EA6A2A', P: '#7C5CF0', R: '#DC4446', T: '#0E9494', GR: '#71717A' };
 const ST: Record<Tone, [string, string]> = {
   ko: ['#B91C1C', '#E5484D'], warn: ['#C2410C', '#EA6A2A'], na: ['#52525B', '#A1A1AA'],
@@ -238,7 +244,7 @@ const PATH = {
   man: 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.5-.5-.5-2.5z', nota: 'M4 4h16v12H8l-4 4zM8 9h8M8 12h5',
   euro: 'M12 3v18M17 7H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6', bolt: 'M13 2L4 14h7l-1 8 9-12h-7z',
   copy: 'M8 8h12v12H8zM4 16V4h12', swap: 'M7 7h11l-3-3M17 17H6l3 3', ext: 'M7 17L17 7M9 7h8v8',
-  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', plus: 'M12 5v14M5 12h14', trend: 'M3 17l6-6 4 4 8-8M15 7h6v6',
+  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', upload: 'M12 16V4M7 9l5-5 5 5M4 20h16', download: 'M12 4v12M7 11l5 5 5-5M4 20h16', plus: 'M12 5v14M5 12h14', trend: 'M3 17l6-6 4 4 8-8M15 7h6v6',
 };
 function Svg({ d, size = 14, stroke = 2 }: { d: string; size?: number; stroke?: number }) {
   return (
@@ -404,6 +410,13 @@ export default function DettaglioMezzo() {
   const [notaTask,    setNotaTask]    = useState(false);
   const [notaSaving,  setNotaSaving]  = useState(false);
   const [docs,        setDocs]        = useState<Documento[]>([]);
+  /** contratti caricati sulle singole assegnazioni (documenti con entityType assegnazione_mezzo) */
+  const [contrattiAss, setContrattiAss] = useState<Documento[]>([]);
+  const [caricaContr,  setCaricaContr]  = useState<string | null>(null);
+  const [anteprima,    setAnteprima]    = useState<PreviewTarget | null>(null);
+  const [collegaA,     setCollegaA]     = useState<Record<string, string>>({});
+  const contrFileRef = useRef<HTMLInputElement>(null);
+  const contrPerAss  = useRef<string | null>(null);
   const [audit,       setAudit]       = useState<AuditLogEntry[]>([]);
   const [ricariche,   setRicariche]   = useState<{ n: number; costo: number; kwh: number } | null>(null);
 
@@ -439,6 +452,7 @@ export default function DettaglioMezzo() {
       ]);
       setMezzo(m); setForm(m); setPadroncini(pResp.data); setNoteList(noteResp);
       setDocs(docResp);
+      documentiApi.multi(ENTITY_ASS, (m.assegnazioni ?? []).map(a => a.id)).then(setContrattiAss).catch(() => setContrattiAss([]));
     } catch (e: any) { setError(e.message); }
     finally { setLoading(false); }
     loadAudit();
@@ -464,7 +478,45 @@ export default function DettaglioMezzo() {
     try { await mezziApi.annullaVendita(mezzo.id); load(); }
     catch (e: any) { alert(e?.message ?? 'Operazione non riuscita'); }
   };
-  const haContrattoNoleggio = useMemo(() => docs.some(d => d.tipo === 'CONTRATTO'), [docs]);
+  /** contratti ancora nei documenti del mezzo, non collegati a un'assegnazione */
+  const contrattiSciolti = useMemo(() => docs.filter(d => d.tipo === 'CONTRATTO'), [docs]);
+  const contrattiDi = (assId: string) => contrattiAss.filter(d => d.entityId === assId);
+  const ricaricaContratti = async () => {
+    if (!mezzo) return;
+    const [ca, dm] = await Promise.all([
+      documentiApi.multi(ENTITY_ASS, (mezzo.assegnazioni ?? []).map(a => a.id)),
+      documentiApi.list('mezzo', mezzo.id),
+    ]);
+    setContrattiAss(ca); setDocs(dm);
+  };
+  const caricaContratto = async (assId: string, files: FileList | null) => {
+    const f = files?.[0];
+    if (!f) return;
+    setCaricaContr(assId);
+    try { await documentiApi.upload(ENTITY_ASS, assId, f.name, f, { tipo: 'CONTRATTO' }); await ricaricaContratti(); }
+    catch (e: any) { alert('Contratto non caricato: ' + (e?.message ?? '')); }
+    finally { setCaricaContr(null); }
+  };
+  const eliminaContratto = async (d: Documento) => {
+    if (!confirm(`Eliminare il contratto ${d.nome}?`)) return;
+    try { await documentiApi.remove(d.id); await ricaricaContratti(); } catch (e: any) { alert(e?.message ?? 'Eliminazione non riuscita'); }
+  };
+  const spostaContratto = async (d: Documento, assId: string | null) => {
+    try { await documentiApi.sposta(d.id, assId ? ENTITY_ASS : 'mezzo', assId ?? mezzo!.id); await ricaricaContratti(); }
+    catch (e: any) { alert(e?.message ?? 'Operazione non riuscita'); }
+  };
+  /** assegnazione proposta per un contratto sciolto: padroncino nel nome del file, poi data «DEL gg-mm-aaaa» dentro il periodo, poi quella in corso */
+  const assegnazioneProposta = (d: Documento): string => {
+    const ass = mezzo?.assegnazioni ?? [];
+    const norm = (x: string) => x.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const nome = norm(d.nome);
+    const perNome = ass.filter(a => { const r = norm(a.padroncino.ragioneSociale); return r.length >= 4 && (nome.includes(r) || nome.includes(r.slice(0, 20))); });
+    const m = d.nome.match(/(\d{2})[-./](\d{2})[-./](\d{4})/);
+    const data = m ? `${m[3]}-${m[2]}-${m[1]}` : (d.createdAt ?? '').slice(0, 10);
+    const dentro = (a: typeof ass[number]) => a.dataInizio.slice(0, 10) <= data && (!a.dataFine || a.dataFine.slice(0, 10) >= data);
+    return (perNome.find(dentro) ?? perNome[0] ?? ass.find(dentro) ?? ass.find(a => !a.dataFine) ?? ass[0])?.id ?? '';
+  };
+  const haContrattoNoleggio = useMemo(() => docs.some(d => d.tipo === 'CONTRATTO' || d.tipo === 'CONTRATTO_LOCATORE') || contrattiAss.length > 0, [docs, contrattiAss]);
   const eventi = useMemo(() => eventiDaAudit(audit), [audit]);
 
   const handleAddNota = async () => {
@@ -586,7 +638,7 @@ export default function DettaglioMezzo() {
   };
   const assegnazionAttiva = assegnazioni.find(a => !a.dataFine);
   const precedente = assegnazioni.filter(a => a.dataFine).sort((a, b) => (b.dataFine ?? '').localeCompare(a.dataFine ?? ''))[0];
-  const documentoContrattoMancante = !!assegnazionAttiva && !haContrattoNoleggio;
+  const documentoContrattoMancante = !!assegnazionAttiva && !contrattiAss.some(d => d.entityId === assegnazionAttiva.id) && contrattiSciolti.length === 0;
   const elettrico = mezzo.alimentazione === 'ELETTRICO';
   const kmA = num(mezzo.kmAttuali), kmL = num(mezzo.kmLimite);
   const kmPctRaw = kmA && kmL ? Math.round((kmA / kmL) * 100) : 0;
@@ -616,7 +668,7 @@ export default function DettaglioMezzo() {
   const fineDiff = daysDiff(mezzo.fineNoleggio);
   if (fineDiff !== null && fineDiff < 0) avvisi.push({ t: `Noleggio scaduto il ${fmtDate(mezzo.fineNoleggio)}.`, s: 'Aggiorna la data di fine o restituisci il mezzo.', cta: 'Aggiorna data', tone: 'ko', onClick: () => vaiA('nol') });
   if (kmPctRaw > 100) avvisi.push({ t: `Chilometri oltre il limite (${kmPctRaw}%).`, s: `${fmtNum(kmA)} km su ${fmtNum(kmL)} previsti dal contratto.`, cta: 'Aggiorna km', tone: 'ko', onClick: () => vaiA('km') });
-  if (documentoContrattoMancante) avvisi.push({ t: 'Contratto di noleggio non caricato.', s: 'Il mezzo è assegnato ma nei documenti manca il contratto.', cta: 'Carica documento', tone: 'p', onClick: () => setActiveTab('documenti') });
+  if (documentoContrattoMancante) avvisi.push({ t: 'Contratto di noleggio non caricato.', s: "Il mezzo è assegnato ma l'assegnazione in corso non ha il contratto.", cta: 'Carica contratto', tone: 'p', onClick: () => setActiveTab('assegnazioni') });
   const AVV_STYLE = { ko: ['#FEF2F2', '#FBD5D5', '#E5484D'], warn: ['#FFF7ED', '#FBDDC4', '#EA6A2A'], p: ['#F5F3FF', '#E2DBFB', '#7C5CF0'] };
 
   // ── KPI ──
@@ -746,9 +798,9 @@ export default function DettaglioMezzo() {
 
   const TABS: { key: TabKey; label: string; n?: number | string; warn?: boolean }[] = [
     { key: 'info', label: 'Info mezzo' },
-    { key: 'assegnazioni', label: 'Assegnazioni', n: assegnazioni.length },
+    { key: 'assegnazioni', label: 'Assegnazioni', n: assegnazioni.length, warn: documentoContrattoMancante },
     { key: 'schede', label: 'Consegne e riconsegne', n: nSchede ?? undefined },
-    { key: 'documenti', label: 'Documenti', n: docCount, warn: documentoContrattoMancante },
+    { key: 'documenti', label: 'Documenti', n: docCount },
     { key: 'manutenzioni', label: 'Manutenzioni' },
     { key: 'registro', label: 'Verbali e addebiti', n: nRegistro ?? undefined },
     { key: 'note', label: 'Note', n: noteList.length },
@@ -828,7 +880,7 @@ export default function DettaglioMezzo() {
             {mezzo.venditaNote && <span className="dm2-small" style={{ whiteSpace: 'pre-wrap', marginTop: 2 }}>{mezzo.venditaNote}</span>}
             {docsVendita.length > 0 && (
               <span className="dm2-vend-docs">
-                {docsVendita.map(d => <button key={d.id} type="button" className="dm2-vend-doc" onClick={() => documentiApi.download(d.id)} title="Scarica"><Svg d={PATH.doc} size={12} />{d.nome}</button>)}
+                {docsVendita.map(d => <button key={d.id} type="button" className="dm2-vend-doc" onClick={() => documentiApi.download(d.id)} title="Scarica"><Svg d={PATH.doc} size={12} /><span className="dm2-contr-nome">{d.nome}</span></button>)}
               </span>
             )}
           </div>
@@ -991,8 +1043,29 @@ export default function DettaglioMezzo() {
               </div>
               <button type="button" className="dm2-btn dm2-btn-sm" onClick={() => setShowAssegnaModal(true)}><Svg d={PATH.plus} size={12} />Nuova assegnazione</button>
             </div>
-            {assegnazioni.map(a => (
-              <div key={a.id} className="dm2-ev dm2-ev-ass">
+            <input ref={contrFileRef} type="file" hidden accept=".pdf,.doc,.docx,image/*"
+              onChange={e => { const assId = contrPerAss.current; if (assId) caricaContratto(assId, e.target.files); contrPerAss.current = null; e.target.value = ''; }} />
+            {contrattiSciolti.length > 0 && (
+              <div className="dm2-contr-sciolti">
+                <div className="dm2-col" style={{ gap: 2 }}>
+                  <span className="dm2-b">{contrattiSciolti.length === 1 ? 'Un contratto è' : `${contrattiSciolti.length} contratti sono`} ancora nei documenti del mezzo</span>
+                  <span className="dm2-small dm2-muted">Collegali all'assegnazione a cui si riferiscono: ti propongo quella giusta in base a padroncino e data nel nome del file.</span>
+                </div>
+                {contrattiSciolti.map(d => (
+                  <div key={d.id} className="dm2-contr-sc-row">
+                    <button type="button" className="dm2-contr-chip" onClick={() => setAnteprima({ title: d.nome, path: `/documenti/${d.id}/download`, fileHint: d.nome, mimeType: d.mimeType, onDownload: () => documentiApi.download(d.id) })}><Svg d={PATH.doc} size={12} /><span className="dm2-contr-nome">{d.nome}</span></button>
+                    <select className="dm2-in dm2-sel" aria-label={`Assegnazione per ${d.nome}`} value={collegaA[d.id] ?? assegnazioneProposta(d)} onChange={e => setCollegaA(c => ({ ...c, [d.id]: e.target.value }))}>
+                      {assegnazioni.map(a => <option key={a.id} value={a.id}>{a.padroncino.ragioneSociale} · dal {fmtDate(a.dataInizio)}{a.dataFine ? ` al ${fmtDate(a.dataFine)}` : ' (in corso)'}</option>)}
+                    </select>
+                    <button type="button" className="dm2-btn dm2-btn-xs dm2-btn-primary" onClick={() => spostaContratto(d, collegaA[d.id] ?? assegnazioneProposta(d))}>Collega</button>
+                    <button type="button" className="dm2-btn dm2-btn-xs" title="Lo lascia nei documenti del mezzo come contratto con la società di noleggio"
+                      onClick={async () => { try { await documentiApi.update(d.id, { tipo: 'CONTRATTO_LOCATORE' }); await ricaricaContratti(); } catch (e: any) { alert(e?.message ?? 'Operazione non riuscita'); } }}>È col locatore</button>
+                  </div>
+                ))}
+              </div>
+            )}
+            {assegnazioni.map(a => (<div key={a.id} className="dm2-ass-blocco">
+              <div className="dm2-ev dm2-ev-ass">
                 <TileSq d={PATH.ass} c={a.dataFine ? COL.GR : COL.V} icon={12} />
                 <span className="dm2-ev-data">{fmtDate(a.dataInizio)}</span>
                 <StatusTag tone={a.dataFine ? 'na' : 'ok'}>{a.dataFine ? 'Chiusa' : 'In corso'}</StatusTag>
@@ -1022,9 +1095,30 @@ export default function DettaglioMezzo() {
                   <button type="button" className="dm2-btn dm2-btn-xs dm2-btn-icon dm2-btn-danger" aria-label={`Elimina assegnazione a ${a.padroncino.ragioneSociale}`} title="Elimina dall'archivio" onClick={() => handleEliminaAssegnazione(a.id, a.padroncino.ragioneSociale)}><Svg d={PATH.trash} size={12} /></button>
                 </span>
               </div>
-            ))}
+              <div className="dm2-contr">
+                <span className="dm2-contr-lab">Contratto</span>
+                {contrattiDi(a.id).map(d => (
+                  <span key={d.id} className="dm2-contr-item">
+                    <button type="button" className="dm2-contr-chip is-ok" title="Apri il contratto" onClick={() => setAnteprima({ title: d.nome, path: `/documenti/${d.id}/download`, fileHint: d.nome, mimeType: d.mimeType, onDownload: () => documentiApi.download(d.id) })}>
+                      <Svg d={PATH.doc} size={12} /><span className="dm2-contr-nome">{d.nome}</span>
+                    </button>
+                    <span className="dm2-small dm2-muted" title="Caricato il">car. {fmtDate(d.createdAt)}</span>
+                    <button type="button" className="dm2-btn dm2-btn-xs dm2-btn-icon" aria-label={`Scarica ${d.nome}`} title="Scarica" onClick={() => documentiApi.download(d.id)}><Svg d={PATH.download} size={12} /></button>
+                    <button type="button" className="dm2-btn dm2-btn-xs dm2-btn-icon" aria-label={`Riporta ${d.nome} nei documenti del mezzo`} title="Scollega (torna nei documenti del mezzo)" onClick={() => spostaContratto(d, null)}><Svg d={PATH.swap} size={12} /></button>
+                    <button type="button" className="dm2-btn dm2-btn-xs dm2-btn-icon dm2-btn-danger" aria-label={`Elimina ${d.nome}`} title="Elimina il contratto" onClick={() => eliminaContratto(d)}><Svg d={PATH.trash} size={12} /></button>
+                  </span>
+                ))}
+                {contrattiDi(a.id).length === 0 && <span className={`dm2-small ${!a.dataFine ? 'dm2-contr-manca' : 'dm2-muted'}`}>{!a.dataFine ? 'Non caricato' : 'Nessun contratto'}</span>}
+                <button type="button" className="dm2-btn dm2-btn-xs" disabled={caricaContr === a.id}
+                  onClick={() => { contrPerAss.current = a.id; contrFileRef.current?.click(); }}>
+                  <Svg d={PATH.upload} size={12} />{caricaContr === a.id ? 'Caricamento…' : contrattiDi(a.id).length ? 'Aggiungi file' : 'Carica contratto'}
+                </button>
+              </div>
+            </div>))}
           </section>
       )}
+
+      <DocumentPreview target={anteprima} onClose={() => setAnteprima(null)} />
 
       {/* ── DOCUMENTI ── */}
       {activeTab === 'documenti' && id && <TabDocumenti mezzoId={id} onDocsChange={setDocs} />}

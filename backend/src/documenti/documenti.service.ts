@@ -1,4 +1,5 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateDocumentoDto, UpdateDocumentoDto } from './documenti.dto';
 import * as path from 'path';
@@ -6,7 +7,7 @@ import * as fs from 'fs';
 
 @Injectable()
 export class DocumentiService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private audit: AuditService) {}
 
   async upload(dto: CreateDocumentoDto, file: Express.Multer.File) {
     const scadenza = dto.scadenza ? new Date(dto.scadenza) : undefined;
@@ -42,6 +43,42 @@ export class DocumentiService {
       _count: { _all: true },
     });
     return Object.fromEntries(g.map((x) => [x.entityId, x._count._all]));
+  }
+
+  /** Documenti di più entità dello stesso tipo in una chiamata (es. i contratti di tutte le assegnazioni di un mezzo) */
+  async findByEntities(entityType: string, ids: string[]) {
+    if (!entityType || !ids.length) return [];
+    return this.prisma.documento.findMany({
+      where: { entityType, entityId: { in: ids }, deletedAt: null },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  /**
+   * Sposta un documento tra il mezzo e una sua assegnazione (es. un contratto caricato nei documenti
+   * del mezzo che va collegato all'assegnazione giusta, o viceversa). Solo dentro lo stesso mezzo.
+   */
+  async sposta(id: string, entityType: string, entityId: string, userId: string) {
+    const doc = await this.findOne(id);
+    const mezzoDi = async (type: string, eid: string) => {
+      if (type === 'mezzo') return eid;
+      if (type === 'assegnazione_mezzo') {
+        const a = await this.prisma.assegnazioneMezzo.findFirst({ where: { id: eid, deletedAt: null }, select: { mezzoId: true } });
+        return a?.mezzoId ?? null;
+      }
+      return null;
+    };
+    const da = await mezzoDi(doc.entityType, doc.entityId);
+    const a = await mezzoDi(entityType, entityId);
+    if (!da || !a) throw new BadRequestException('Si può spostare solo tra il mezzo e le sue assegnazioni');
+    if (da !== a) throw new BadRequestException("L'assegnazione è di un altro mezzo");
+    const dopo = await this.prisma.documento.update({ where: { id }, data: { entityType, entityId } });
+    await this.audit.log({
+      userId, entityType: 'documento', entityId: id, azione: 'UPDATE',
+      dataPrima: { nome: doc.nome, collegatoA: doc.entityType === 'mezzo' ? 'documenti del mezzo' : 'assegnazione' } as any,
+      dataDopo: { nome: dopo.nome, collegatoA: entityType === 'mezzo' ? 'documenti del mezzo' : 'assegnazione' } as any,
+    });
+    return dopo;
   }
 
   async findOne(id: string) {
